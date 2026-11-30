@@ -1,0 +1,17 @@
+services:
+  web:
+    build: .
+    image: jansuno-ai
+    container_name: jansuno
+    ports:
+      - "3000:3000"
+    # Optional: the app runs fine without a .env file (basic mode, no API keys).
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - jansuno-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  jansuno-data:
