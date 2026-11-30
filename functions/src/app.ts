@@ -1,9 +1,10 @@
 // HTTP API served by the `api` Cloud Function. Same contract the web app uses.
 import express, { type NextFunction, type Request, type Response } from "express";
 import { runTurn } from "./agent/session";
+import { citizenFrom, maskPhone, normalizeIndianPhone, startOtp, verifyOtp } from "./auth";
 import type { AgentInput } from "./agent/graph";
 import {
-  askFollowUp, createOrMerge, getComplaint, getEvents, listComplaints, recordFollowUp, resolveId, statusSentence, wardSummary,
+  askFollowUp, createOrMerge, getComplaint, getEvents, listComplaints, listForCitizen, recordFollowUp, resolveId, statusSentence, wardSummary,
 } from "./complaints";
 import { isValidLatLng } from "./domain/geo";
 import { getAdapter } from "./domain/router";
@@ -55,7 +56,39 @@ function parseInput(raw: unknown): AgentInput | null {
 app.post("/agent", wrap(async (req, res) => {
   const input = parseInput(req.body?.input);
   if (!input) return res.status(400).json({ error: "invalid input" });
-  res.json(await runTurn(typeof req.body?.threadId === "string" ? req.body.threadId : undefined, input));
+  const citizen = await citizenFrom(req);
+  const citizenId = citizen && req.body?.anonymous !== true ? citizen.uid : null;
+  res.json(await runTurn(typeof req.body?.threadId === "string" ? req.body.threadId : undefined, input, citizenId));
+}));
+
+/* ── Citizen login (phone + OTP) ── */
+app.post("/auth/otp", wrap(async (req, res) => {
+  const phone = normalizeIndianPhone(str(req.body?.phone, 30));
+  if (!phone) return res.status(400).json({ error: "invalid_phone" });
+  const r = await startOtp(phone);
+  res.json({ phone: maskPhone(phone), ...r, sms: r.demoOtp ? "SMS key not set — demo OTP" : "sent" });
+}));
+
+app.post("/auth/verify", wrap(async (req, res) => {
+  const phone = normalizeIndianPhone(str(req.body?.phone, 30));
+  const otp = str(req.body?.otp, 10).replace(/\D/g, "");
+  if (!phone || otp.length !== 6) return res.status(400).json({ error: "invalid_input" });
+  const r = await verifyOtp(phone, otp);
+  if (!r.ok) return res.status(401).json({ error: r.reason });
+  res.json({ token: r.token, user: { uid: r.citizen.uid, phone: maskPhone(r.citizen.phone) } });
+}));
+
+app.get("/me", wrap(async (req, res) => {
+  const c = await citizenFrom(req);
+  if (!c) return res.status(401).json({ error: "not_logged_in" });
+  res.json({ uid: c.uid, phone: maskPhone(c.phone) });
+}));
+
+app.get("/me/complaints", wrap(async (req, res) => {
+  const c = await citizenFrom(req);
+  if (!c) return res.status(401).json({ error: "not_logged_in" });
+  const complaints = await listForCitizen(c.uid);
+  res.json({ complaints: complaints.map((x) => ({ ...x, sentence: statusSentence(x) })) });
 }));
 
 app.post("/complaints", wrap(async (req, res) => {
@@ -74,6 +107,7 @@ app.post("/complaints", wrap(async (req, res) => {
     category, transcript: transcript || description, description,
     landmark: str(b.landmark, 200) || undefined, lat: b.lat as number, lng: b.lng as number,
     photo: photo || undefined, phone: str(b.phone, 20) || undefined, consent: true,
+    citizenId: b.anonymous === true ? null : (await citizenFrom(req))?.uid ?? null,
   });
   res.status(result.merged ? 200 : 201).json({ ...result, sentence: statusSentence(result.complaint) });
 }));

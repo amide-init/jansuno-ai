@@ -1,4 +1,5 @@
 // Complaint service on Firestore: create-or-merge, status, follow-up, escalation.
+import { FieldValue } from "firebase-admin/firestore";
 import { col, db } from "./db";
 import { BOX_DEG, nearestDuplicate, priorityFor, type Candidate, type DuplicateMatch } from "./domain/dedup";
 import { CATEGORY_HI, STATUS_HI, spellId } from "./domain/i18n";
@@ -6,10 +7,11 @@ import { formatComplaintId, normalizeComplaintId } from "./domain/ids";
 import { getAdapter } from "./domain/router";
 import type { Category, Complaint, ComplaintEvent, Status } from "./domain/types";
 
-type StoredComplaint = Omit<Complaint, "photo"> & { hasPhoto: boolean };
+// `citizens` = uids of logged-in, non-anonymous reporters. Never sent to clients.
+type StoredComplaint = Omit<Complaint, "photo"> & { hasPhoto: boolean; citizens?: string[] };
 
 function toComplaint(d: StoredComplaint, photo: string | null = null): Complaint {
-  const { hasPhoto: _ignored, ...rest } = d;
+  const { hasPhoto: _ignored, citizens: _private, ...rest } = d;
   return { ...rest, photo };
 }
 
@@ -23,6 +25,8 @@ export interface NewComplaint {
   photo?: string;
   phone?: string;
   consent: boolean;
+  /** Logged-in citizen uid, or null when filed anonymously / as a guest. */
+  citizenId?: string | null;
 }
 
 export interface CreateResult {
@@ -65,9 +69,13 @@ export async function createOrMerge(input: NewComplaint): Promise<CreateResult> 
       const current = (await tx.get(ref)).data() as StoredComplaint;
       const count = current.reportCount + 1;
       const addPhoto = Boolean(input.photo && !current.hasPhoto);
-      tx.update(ref, { reportCount: count, priority: priorityFor(count), updatedAt: iso, ...(addPhoto ? { hasPhoto: true } : {}) });
+      tx.update(ref, {
+        reportCount: count, priority: priorityFor(count), updatedAt: iso,
+        ...(addPhoto ? { hasPhoto: true } : {}),
+        ...(input.citizenId ? { citizens: FieldValue.arrayUnion(input.citizenId) } : {}),
+      });
       if (addPhoto) tx.set(col.photos().doc(dup.id), { dataUrl: input.photo });
-      tx.create(ref.collection("reports").doc(), { transcript: input.transcript, phone: input.phone ?? null, consent: input.consent, createdAt: iso });
+      tx.create(ref.collection("reports").doc(), { transcript: input.transcript, phone: input.phone ?? null, consent: input.consent, citizenId: input.citizenId ?? null, anonymous: !input.citizenId, createdAt: iso });
       tx.create(ref.collection("events").doc(), { type: "merged", note: `${count}वीं रिपोर्ट, ${dup.distance} मीटर दूर से`, createdAt: iso });
       return { id: dup.id, merged: true, distance: dup.distance };
     }
@@ -84,11 +92,12 @@ export async function createOrMerge(input: NewComplaint): Promise<CreateResult> 
       ward: area.ward, wardName: area.wardName, zone: area.zone, zoneName: area.zoneName,
       channels: routed.channels, escalation: routed.escalation, status: "routed",
       reportCount: 1, priority: 1, hasPhoto: Boolean(input.photo), createdAt: iso, updatedAt: iso,
+      citizens: input.citizenId ? [input.citizenId] : [],
     };
     tx.set(counterRef, { seq });
     tx.create(ref, doc);
     if (input.photo) tx.set(col.photos().doc(id), { dataUrl: input.photo });
-    tx.create(ref.collection("reports").doc(), { transcript: input.transcript, phone: input.phone ?? null, consent: input.consent, createdAt: iso });
+    tx.create(ref.collection("reports").doc(), { transcript: input.transcript, phone: input.phone ?? null, consent: input.consent, citizenId: input.citizenId ?? null, anonymous: !input.citizenId, createdAt: iso });
     tx.create(ref.collection("events").doc(), { type: "created", note: `${routed.department} को भेजी गई`, createdAt: iso });
     return { id, merged: false as const, distance: undefined };
   });
@@ -118,6 +127,12 @@ export async function listComplaints(filter: { ward?: string; status?: string } 
   return snap.docs
     .map((d) => toComplaint(d.data() as StoredComplaint))
     .filter((c) => (!filter.ward || c.ward === filter.ward) && (!filter.status || c.status === filter.status));
+}
+
+/** Complaints a logged-in citizen reported (not their anonymous ones). */
+export async function listForCitizen(uid: string): Promise<Complaint[]> {
+  const snap = await col.complaints().where("citizens", "array-contains", uid).limit(100).get();
+  return snap.docs.map((d) => toComplaint(d.data() as StoredComplaint)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
 export interface WardSummary {

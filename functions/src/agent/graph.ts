@@ -43,6 +43,8 @@ export const AgentState = Annotation.Root({
   complaint: last<Complaint | null>(null),
   merged: last<boolean>(false),
   mode: last<"llm" | "basic">("basic"),
+  /** Set by the API on every turn from the login token + anonymous choice. */
+  citizenId: last<string | null>(null),
   reply: last<string>(""),
   expect: last<Expect>("text"),
   trace: Annotation<string[]>({ reducer: (a, b) => a.concat(b), default: () => [] }),
@@ -166,8 +168,10 @@ async function fileComplaint(s: State): Promise<Update> {
     lng: s.location!.lng,
     photo: s.photo ?? undefined,
     consent: true,
+    citizenId: s.citizenId,
   });
-  const reply = res.merged ? hi.merged(res.complaint.id, res.complaint.reportCount) : hi.filed(res.complaint.id);
+  const base = res.merged ? hi.merged(res.complaint.id, res.complaint.reportCount) : hi.filed(res.complaint.id);
+  const reply = `${base} ${s.citizenId ? hi.linkedNote : hi.anonymousNote}`;
   return {
     trace: [res.merged ? `file_complaint:merged ${res.complaint.id}` : `file_complaint:${res.complaint.id}`],
     stage: "done", expect: "done", complaint: { ...res.complaint, photo: null }, merged: res.merged, photo: null, reply,

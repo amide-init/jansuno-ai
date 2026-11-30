@@ -25,9 +25,10 @@ export interface AgentTurn {
   };
   complaint: State["complaint"];
   merged: boolean;
+  anonymous: boolean;
 }
 
-export async function runTurn(threadId: string | undefined, input: AgentInput): Promise<AgentTurn> {
+export async function runTurn(threadId: string | undefined, input: AgentInput, citizenId: string | null = null): Promise<AgentTurn> {
   const id = threadId && /^[\w-]{8,64}$/.test(threadId) ? threadId : randomUUID();
   const ref = col.sessions().doc(id);
   const snap = await ref.get();
@@ -35,7 +36,7 @@ export async function runTurn(threadId: string | undefined, input: AgentInput): 
     ? (snap.data()!.state as Partial<State>)
     : {};
 
-  const result = (await graph.invoke({ ...saved, input, trace: [], mode: getAiMode() })) as State;
+  const result = (await graph.invoke({ ...saved, input, trace: [], mode: getAiMode(), citizenId })) as State;
 
   const toSave = Object.fromEntries(Object.entries(result).filter(([k]) => !TRANSIENT.has(k as keyof State)));
   await ref.set({ state: toSave, updatedAt: Date.now() });
@@ -53,5 +54,6 @@ export async function runTurn(threadId: string | undefined, input: AgentInput): 
     },
     complaint: result.complaint,
     merged: result.merged,
+    anonymous: !citizenId,
   };
 }
