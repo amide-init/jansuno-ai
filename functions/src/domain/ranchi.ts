@@ -1,8 +1,8 @@
-import seed from "@/data/seed/ranchi.json";
-import { haversineMeters } from "@/lib/geo";
-import { CATEGORY_HI } from "@/lib/i18n/hi";
-import type { Area, Category, Channel } from "@/lib/types";
-import type { CityAdapter, RouteInput, RouteResult } from "./index";
+import seed from "../data/ranchi.json";
+import { haversineMeters } from "./geo";
+import { CATEGORY_HI } from "./i18n";
+import type { Area, Category, Channel } from "./types";
+import type { CityAdapter, RouteInput, RouteResult } from "./router";
 
 type SeedChannel = { label: string; target: string; verified: boolean };
 

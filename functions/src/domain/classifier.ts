@@ -1,6 +1,6 @@
 // Rule-based Hindi / Hinglish complaint classifier. This is the no-key fallback,
 // so the full core flow works without any LLM.
-import type { Category, FollowUpQuestion } from "@/lib/types";
+import type { Category, FollowUpQuestion } from "./types";
 
 type Rule = [keyword: string, weight: number];
 

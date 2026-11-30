@@ -1,7 +1,7 @@
 // City adapters decide how a complaint is handed off. No government API is
 // required: each adapter prepares the complaint for that city's existing channels.
-import { getEnv } from "@/lib/env";
-import type { Area, Category, Channel } from "@/lib/types";
+import { getEnv } from "../env";
+import type { Area, Category, Channel } from "./types";
 import { ranchiAdapter } from "./ranchi";
 
 export interface RouteInput {
