@@ -40,6 +40,14 @@ Work top to bottom and tick items as you go. **Docker comes first. If it doesn't
 - [x] `lib/llm` OpenAI adapter. Strict JSON output, with fallback on any error.
 - [x] The badge switches to "AI mode" when a key is set.
 
+## Phase 4b: Firebase + LangGraph
+- [x] Firebase config, emulator setup and rules (`firebase.json`, `.firebaserc` → `demo-jansuno`).
+- [x] Move domain logic into `functions/` and add the Firestore complaint service (transactions for IDs and merge).
+- [x] LangGraph agent with Firestore session memory and optional `gpt-6-luna`.
+- [x] Express API on Cloud Functions, with the client proxying `/api/*`.
+- [x] `docker compose`: firebase emulators + web, healthcheck, persistent volume.
+- [x] Village-friendly UI: Sohrai-style illustrations, picture-first buttons.
+
 ## Phase 5: Ship (≈ 1 h, don't skip)
 - [ ] README: screenshots or GIF, one-command run, demo script, Wispr Flow note.
 - [x] **Fresh-clone test:** `git clone` into a temp dir, then `docker compose up --build` with no `.env`, then click through file → ID → status.

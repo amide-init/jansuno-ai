@@ -1,64 +1,96 @@
-# 🎙️ JanSuno AI
+# 🎙️ JanSuno AI: जनसुनो
 
 **Your voice. Your complaint. Your city.**
 
-JanSuno is a Hindi voice-first civic grievance copilot. A citizen speaks a complaint in their own language. JanSuno understands it, asks short follow-up questions, takes a map pin, routes the complaint to the right municipal department and channel, and gives back a complaint ID. Then it **owns the follow-up**.
+JanSuno is a Hindi voice-first civic grievance agent. A citizen speaks a complaint in their own language. A **LangGraph agent** running on **Firebase Cloud Functions** understands it, asks short follow-up questions, takes a map pin, detects duplicates, routes the complaint to the right municipal department and channel, and gives back a complaint ID. Then it **owns the follow-up**.
 
 > Track: **Civic Services** · Scaler × Wispr Flow "India Runs on Voice" hackathon
-> MVP city: **Ranchi** (RMC) · Language: **Hindi**
+> MVP city: **Ranchi** (RMC) · Language: **Hindi** · UI: picture-first, Sohrai/Khovar folk-art inspired
 
 ---
 
-## ▶️ Run it (one command)
+## ▶️ Run it (one command, only Docker needed)
 
 ```bash
+git clone https://github.com/amide-init/jansuno-ai.git
+cd jansuno-ai
 docker compose up --build
 ```
 
-Open **http://localhost:3000**. Use **Chrome** for Hindi voice input.
+| URL | What |
+|---|---|
+| **http://localhost:3000** | JanSuno app. Use **Chrome** for Hindi voice |
+| http://localhost:4000 | Firebase Emulator UI: watch complaints land in Firestore live |
 
-- No API keys are needed. Without a key, JanSuno runs in **basic mode** with rule-based Hindi understanding.
-- No `.env` file is needed. To enable AI mode, copy `.env.example` to `.env` and set `OPENAI_API_KEY`.
+- **No API keys and no Firebase account are needed.** The backend runs in the Firebase Emulator Suite with project `demo-jansuno`, fully offline.
+- **No `.env` needed.** Without an OpenAI key, the agent runs in **basic mode** with rule-based Hindi understanding. The UI shows "AI key not set."
+- **Optional AI mode:** `cp .env.example .env`, set `OPENAI_API_KEY`, then run `docker compose up -d`. The agent's understanding and question phrasing switch to `gpt-6-luna`.
+- The first start takes about 30 s while the emulators boot. The web app waits for the backend to be healthy.
 
-### Local dev
-```bash
-npm install
-npm run dev
+## 🧱 Architecture
+
 ```
+client/  (Next.js, :3000)                functions/  (Firebase Cloud Functions, :5001)
+ voice UI · map · status · dashboard      Express API  ─▶  LangGraph agent
+ Web Speech API (hi-IN) STT + TTS            │               ├─ understand  (gpt-6-luna | Hindi rules)
+ /api/* ── proxy ───────────────────────────▶│               ├─ ask_followup / ask_location / ask_photo
+                                             │               ├─ resolve_area · check_duplicate
+                                             │               └─ file_complaint · status_lookup
+                                             └─▶ Firestore: complaints · reports · events · sessions · photos
+```
+
+See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full design.
 
 ## ✨ What it does
 
 | Feature | Description |
 |---|---|
-| 🎤 **Speak, don't type** | Hindi speech-to-text and spoken replies, in the browser |
-| 🧭 **Smart routing** | Category and department, with the ward and zone from the map pin. Per-city adapters hand off to RMC's existing channels (Smart Ranchi portal, WhatsApp, toll-free) |
-| 🆔 **Complaint ID** | e.g. `RNC-2026-0042`, spoken back |
-| 🔁 **Duplicate merging** | Reports of the same issue within 100 m become one priority issue |
-| 📞 **Follow-up and escalation** | "क्या ठीक हुआ?" ("Has it been fixed?") If not, it escalates to the zonal officer or helpline |
-| 📊 **Status by voice** | "मेरी शिकायत का क्या हुआ?" ("What happened to my complaint?") |
-| 🔒 **Consent-first** | Mic and location consent in line with the DPDP Act. No raw audio is stored |
+| 🎤 **Speak, don't type** | Hindi speech-to-text and spoken replies in the browser. Picture buttons for people who can't read much |
+| 🧠 **LangGraph agent** | A stateful conversation graph on Cloud Functions. Memory per thread lives in Firestore. The "Agent steps" panel shows every node |
+| 🧭 **Smart routing** | Category and department, with the ward and zone from the map pin. A per-city adapter hands off to RMC channels (WhatsApp, Smart Ranchi portal, toll-free) |
+| 🔁 **Duplicate merging** | Warns *before* filing if the same issue is already reported within 100 m, then merges it and raises its priority |
+| 📞 **Follow-up and escalation** | "क्या ठीक हुआ?" ("Has it been fixed?") If not, it escalates to the zonal officer or helpline with a reminder |
+| 📊 **Status by voice and a ward dashboard** | "मेरी शिकायत 1 का क्या हुआ?" ("What happened to my complaint 1?"), plus public ward-level counts |
+| 🔒 **Consent-first** | Mic and location consent in line with the DPDP Act 2023. JanSuno stores no audio |
 
 Demo complaint types: **streetlight · garbage · road damage**.
 
 ## 🎬 Demo script (2 min)
-1. Tap 🎤 and say "मेरे घर के बाहर की स्ट्रीट लाइट तीन दिन से खराब है" ("The streetlight outside my house has been broken for three days").
-2. Answer the follow-up, drop a pin, and skip the photo.
-3. Hear the response: "आपकी शिकायत दर्ज हो गई। नंबर RNC-2026-0001" ("Your complaint has been registered. Number RNC-2026-0001").
-4. File the same issue nearby. JanSuno replies "यह पहले से दर्ज है, आप दूसरे व्यक्ति हैं" ("This is already registered, you are the second person").
-5. Go to Status, speak the ID, and hear the status.
-6. Press "+3 दिन", answer "नहीं" ("no"), and the complaint escalates to the zonal officer.
+1. Tap 🎤 and say "मेरे घर के बाहर की लाइट 3 दिन से खराब है" ("The light outside my house has been broken for 3 days"). The agent already knows the category and the duration, so it asks only for a landmark.
+2. Say the landmark, tap the map, skip the photo, and say "हाँ" ("yes"). JanSuno says "आपकी शिकायत दर्ज हो गई… RNC-2026-0001" ("Your complaint has been registered… RNC-2026-0001").
+3. File the same issue about 50 m away. The agent warns "यह समस्या यहाँ पहले से दर्ज है" ("This problem is already registered here") and merges it, so you become the 2nd reporter.
+4. Say "मेरी शिकायत 1 का क्या हुआ" ("What happened to my complaint 1"). The agent answers the status by voice.
+5. On Status, press "+3 दिन" and answer "नहीं" ("no"). The complaint escalates to the zonal officer.
+6. Open http://localhost:4000 to see it all in Firestore.
 
-## 🏗️ Tech
-Next.js 15 · TypeScript · Tailwind · SQLite (better-sqlite3) · Web Speech API · Leaflet + OpenStreetMap · Docker.
-Optional OpenAI (`OPENAI_API_KEY`) for smarter understanding, with a rule-based Hindi fallback.
+## 🗂️ Repo layout
+```
+client/       Next.js 15 + TypeScript + Tailwind (UI only)
+functions/    Firebase Cloud Functions: Express API, LangGraph agent, Firestore services
+docker/       Firebase emulator image + entrypoint
+firebase.json · firestore.rules · docker-compose.yml
+```
 
-See [`PRD.md`](PRD.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md).
+### Dev without Docker
+```bash
+cd functions && npm install && npm run build
+firebase emulators:start --project demo-jansuno     # needs Java 21
+cd client && npm install && npm run dev            # http://localhost:3000
+```
+
+### Deploy to real Firebase (optional)
+```bash
+firebase use <your-project>
+firebase functions:secrets:set OPENAI_API_KEY   # optional
+firebase deploy --only functions,firestore
+# then run the client with FIREBASE_API_URL=https://asia-south1-<project>.cloudfunctions.net/api
+```
 
 ## 🗣️ Built with voice
 Voice is the product's primary interface. We wrote our spec, prompts and docs by voice using **Wispr Flow**.
 
 ## 🛣️ Next
-More languages and cities, real IVR and WhatsApp follow-ups, a Firebase backend, and direct municipal integrations through partnerships.
+More languages (Santhali, Nagpuri, Bhojpuri), more cities through new adapters, real IVR and WhatsApp follow-ups, and direct municipal integrations through partnerships.
 
 ---
-*RMC channel details in `data/seed/ranchi.json` are for demonstration and should be verified against official sources.*
+*Ward and zone data and RMC channel details in `functions/src/data/ranchi.json` are illustrative and must be verified against official sources.*

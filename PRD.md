@@ -149,7 +149,7 @@ Status comes from JanSuno's own records, updated through citizen confirmation an
 - More languages: Bhojpuri, Santhali, Bengali, Tamil, Kannada.
 - More cities through new adapters.
 - Real IVR and WhatsApp follow-up calls.
-- Firebase backend (Cloud Functions agent, Firestore) for scale.
+- Deploy the Firebase backend (already built on Cloud Functions + Firestore) to production, with scheduled follow-up functions.
 - Direct integration with municipal systems through partnerships.
 - Public ward-level accountability dashboard.
 

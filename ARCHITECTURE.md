@@ -3,165 +3,113 @@
 ## 1. Overview
 
 ```
-┌───────────────────────── Browser (Chrome recommended) ─────────────────────────┐
-│  Next.js client pages                                                           │
-│  ┌────────────┐   ┌──────────────────┐   ┌──────────────┐   ┌───────────────┐  │
-│  │ MicButton  │──▶│ Conversation     │──▶│ MapPicker    │──▶│ ComplaintCard │  │
-│  │ (Web Speech│   │ state machine    │   │ (Leaflet+OSM)│   │ + ID spoken   │  │
-│  │  hi-IN)    │   │ (client)         │   └──────────────┘   └───────────────┘  │
-│  └────────────┘   └────────┬─────────┘                                          │
-│        ▲ speechSynthesis   │ fetch                                              │
-└────────┼───────────────────┼────────────────────────────────────────────────────┘
-         │                   ▼
-┌────────┴──────────── Next.js server (single container, :3000) ─────────────────┐
-│  app/api/classify ──▶ lib/llm (OpenAI, if key) ──▶ else lib/classifier (rules)│
-│  app/api/complaints ─▶ lib/dedup ─▶ lib/router (CityAdapter: ranchi) ─▶ lib/db │
-│  app/api/complaints/[id], /followup ─────────────────────────────────▶ lib/db  │
-│  app/api/health ──▶ { ok, aiMode }                                             │
-│                                         SQLite file (Docker volume ./data)      │
-└─────────────────────────────────────────────────────────────────────────────────┘
+docker compose up
+ ├─ web       client/ (Next.js standalone)                         :3000
+ │    Browser: Web Speech API (hi-IN) STT + TTS · Leaflet/OSM map
+ │    Pages: / · /complaint · /status · /dashboard
+ │    client/app/api/[...path]/route.ts ── proxy ──┐
+ │                                                  ▼
+ └─ firebase  docker/ (Firebase Emulator Suite, project demo-jansuno)
+      Functions  :5001  exports.api = Express
+                         POST /agent ─▶ LangGraph agent
+                         /complaints · /area · /health
+      Firestore  :8080  complaints · reports · events · counters · photos · sessions
+      Emulator UI :4000
 ```
 
-Speech-to-text and text-to-speech run **in the browser**, so they cost nothing and need no key. The server never sees audio, only text.
+- Speech is handled **in the browser**. In Chrome, recognition uses Google's speech service. The backend receives only text.
+- The project ID `demo-jansuno` runs Firebase in offline demo mode, so no account or credentials are needed.
+- The client calls only `/api/*` on its own origin. The proxy forwards to `FIREBASE_API_URL`.
 
-## 2. Conversation state machine (client)
+## 2. LangGraph agent (`functions/src/agent/graph.ts`)
+
+It's **turn-based**. Each `POST /agent` loads `sessions/{threadId}` from Firestore, adds the citizen's input, runs the graph until the next question (`ask_*` → END), and saves the state. Nothing depends on in-memory checkpoints, which suits serverless.
 
 ```
-IDLE
- └─(tap mic / "शिकायत")─▶ LISTENING_ISSUE
-     └─(transcript)─▶ CLASSIFYING ── POST /api/classify
-         ├─ category unknown ─▶ ASK_CATEGORY ("बत्ती, कूड़ा या सड़क?" / "Light, garbage or road?") ─▶ CLASSIFYING
-         └─ category known ─▶ ASK_FOLLOWUP (1–2 questions from classifier)
-             └─▶ ASK_LOCATION (geolocation or map pin)
-                 └─▶ ASK_PHOTO (optional, skip allowed)
-                     └─▶ CONFIRM (read back summary; "हाँ" / "बदलें", i.e. "yes" / "change")
-                         └─ POST /api/complaints ─▶ DONE (speak ID + channel)
+START ─route_turn─┬─ greet
+                  ├─ understand ──┬─ status_lookup
+                  │               ├─ ask_category ⟲ take_category
+                  │               └─ plan_followups ─┬─ ask_followup ⟲ take_answer
+                  │                                  └─ ask_location
+                  ├─ resolve_area → check_duplicate → ask_photo
+                  ├─ take_photo → ask_confirm
+                  ├─ file_complaint      (on "हाँ" / "yes")
+                  ├─ restart             (on "नहीं" / "no")
+                  └─ reask               (input doesn't fit the current step)
 ```
 
-Every state has a spoken prompt from `lib/i18n/hi.ts` and accepts either voice or a tap or typed fallback.
+| Node | No key (basic) | With `OPENAI_API_KEY` |
+|---|---|---|
+| `understand` | `classifyText` and `extractDuration` keyword rules, plus status-word and ID detection | `gpt-6-luna` structured output (zod): intent, category, duration, landmark, summary |
+| `ask_followup` | Canned Hindi questions (`followUpsFor`) | The LLM rephrases the question warmly, using the context |
+| All others | Deterministic tools: `resolveArea`, `findDuplicate`, `createOrMerge`, `getComplaint` | Same |
 
-## 3. Data model (SQLite)
+Every LLM call has an 8 s timeout and a catch, and any failure falls back to rules. The response includes `trace[]`, which the UI shows as "🧠 Agent steps."
 
-```sql
-CREATE TABLE complaints (
-  id            TEXT PRIMARY KEY,          -- RNC-2026-0042
-  category      TEXT NOT NULL,             -- streetlight | garbage | road_damage
-  department    TEXT NOT NULL,
-  description   TEXT NOT NULL,             -- cleaned transcript
-  landmark      TEXT,
-  lat           REAL NOT NULL,
-  lng           REAL NOT NULL,
-  ward          TEXT NOT NULL,
-  zone          TEXT NOT NULL,
-  channel       TEXT NOT NULL,             -- JSON: {type, label, target, script}
-  status        TEXT NOT NULL DEFAULT 'routed',
-                -- submitted|routed|follow_up_pending|escalated|resolved
-  report_count  INTEGER NOT NULL DEFAULT 1,
-  priority      INTEGER NOT NULL DEFAULT 1,
-  photo         TEXT,                      -- data URL or file path (optional)
-  created_at    TEXT NOT NULL,
-  updated_at    TEXT NOT NULL
-);
-
-CREATE TABLE reports (                     -- each citizen report (merged or not)
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  complaint_id  TEXT NOT NULL REFERENCES complaints(id),
-  transcript    TEXT NOT NULL,
-  phone         TEXT,                      -- optional, for follow-up
-  consent       INTEGER NOT NULL,          -- DPDP consent flag
-  created_at    TEXT NOT NULL
-);
-
-CREATE TABLE events (                      -- audit trail / status history
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  complaint_id  TEXT NOT NULL REFERENCES complaints(id),
-  type          TEXT NOT NULL,             -- created|merged|followup_yes|followup_no|escalated|resolved
-  note          TEXT,
-  created_at    TEXT NOT NULL
-);
+```json
+POST /agent { "threadId": "…", "input": { "type": "text", "text": "लाइट खराब है" } }
+→ { "threadId", "reply", "expect": "text|category|location|photo|yesno|done",
+    "mode": "basic|llm", "trace": [], "summary": { "category", "department", "area", "duplicate" },
+    "complaint": null, "merged": false }
 ```
+Input types: `start` · `text` · `category` · `location {lat,lng}` · `photo {photo|null}`.
 
-Wards, zones, departments and channels are **static seed data** in `data/seed/ranchi.json`. They are loaded into memory rather than kept in tables.
+## 3. Firestore data model
 
-## 4. Classification
+| Path | Contents |
+|---|---|
+| `complaints/{RNC-2026-0001}` | category, department, description, landmark, lat, lng, ward/zone (+ names), channels[], escalation[], status, reportCount, priority, hasPhoto, timestamps |
+| `complaints/{id}/reports/*` | Each citizen report: transcript, optional phone, consent |
+| `complaints/{id}/events/*` | created · merged · followup_asked · followup_yes/no · escalated · resolved |
+| `counters/{RNC-2026}` | `{ seq }`, incremented in a transaction to produce IDs |
+| `photos/{id}` | `{ dataUrl }`, kept separate to stay under the 1 MB document limit |
+| `sessions/{threadId}` | Agent state with a 2 h TTL |
 
-`POST /api/classify  { text } → { category, confidence, department, followUps[], mode }`
+`firestore.rules` denies all client access. Only the Admin SDK in Functions reads and writes.
 
-1. **If `OPENAI_API_KEY` is set:** `lib/llm` calls OpenAI Chat Completions in JSON mode and gets back `{category, summary, landmark, duration}`, with an 8 s timeout. On any error, fall through to step 2. Follow-up questions are always the canned ones, so both modes behave the same.
-2. **Rule-based fallback** (`lib/classifier`):
-   - Normalize the text: lowercase, strip punctuation, map Hinglish (`light`, `kachra`, `gaddha`).
-   - Score each category with a keyword list. The highest score wins, and below the threshold the result is `unknown`.
-   - Follow-up questions are canned per category.
-3. `mode` is `"llm"` or `"basic"`, and the UI shows it in `AiModeBadge`.
+## 4. Duplicate merging
+1. Query `category == X` with `lat` within ±0.002° (index in `firestore.indexes.json`).
+2. In code, drop resolved complaints and anything outside the lng box, then take the nearest within a **100 m** haversine distance (`domain/dedup.ts`).
+3. The agent checks **before** confirming, to warn the citizen. `createOrMerge` re-checks **inside a transaction**. A match increments `reportCount`, sets `priority = min(5, 1 + floor(count/3))` and adds a `merged` event.
 
-## 5. City adapter (smart routing)
-
+## 5. City adapter (`functions/src/domain/router.ts`, `ranchi.ts`)
 ```ts
 interface CityAdapter {
-  city: string;                                   // "ranchi"
-  resolveArea(lat: number, lng: number): { ward: string; zone: string };
-  route(c: { category: Category; ward: string; zone: string; description: string; id: string }):
-    { department: string; channel: Channel; escalation: Channel };
+  city; cityName; idPrefix; center;
+  resolveArea(lat, lng): Area;          // MVP: nearest demo-ward centroid
+  departmentFor(category): string;
+  route(input): { department; channels: Channel[]; escalation: Channel[] };
 }
-
-type Channel = {
-  type: "portal" | "whatsapp" | "tollfree" | "zonal_officer";
-  label: string;           // Hindi label
-  target: string;          // URL / number from seed
-  script?: string;         // pre-filled message or what to say on the call
-  verified: boolean;       // false until checked against official RMC sources
-};
 ```
+Ranchi hands off through WhatsApp (pre-filled `wa.me` text), the Smart Ranchi portal and the toll-free line. Escalation goes to the zonal officer, then the helpline. Contacts live in `functions/src/data/ranchi.json` with `verified: false`. A new city means a new adapter plus a seed file.
 
-- **`resolveArea`:** picks the nearest ward centroid from the seed (good enough for the MVP). It can be replaced later with point-in-polygon on real ward GeoJSON.
-- **Ranchi `route`:** category to department. Channel priority is WhatsApp (pre-filled `wa.me` text), then the portal, then the toll-free line. Escalation goes to the zonal officer for that zone, and then to the helpline.
+## 6. Follow-up and escalation
+In production, a scheduled function or IVR/WhatsApp would check in after N days. In the MVP:
+- `POST /complaints/:id/followup {simulate:true}` sets `follow_up_pending`.
+- `{fixed:true}` sets `resolved`.
+- `{fixed:false}` sets `escalated` and adds +1 priority.
 
-New cities mean adding `lib/router/<city>.ts` and `data/seed/<city>.json`.
-
-## 6. Duplicate merging
-
-When `POST /api/complaints` is called:
-1. Find open complaints (`status NOT IN ('resolved')`) with the **same category**.
-2. Compute the haversine distance from the new pin. If the nearest is **≤ 100 m**, it's a merge:
-   - insert a `reports` row linked to the existing complaint,
-   - `report_count += 1`, `priority = min(5, 1 + floor(report_count / 3))`,
-   - add an event `merged`,
-   - return the existing ID with `merged: true`, and the citizen hears "यह समस्या पहले से दर्ज है, आप 12वें व्यक्ति हैं" ("This problem is already registered, you are the 12th person").
-3. Otherwise, create a new complaint with a fresh ID.
-
-## 7. Follow-up and escalation
-
-- In production this would be a scheduled job, an IVR call or WhatsApp after N days.
-- **MVP:** a "+3 दिन (simulate)" button on the status page sets `follow_up_pending`, and JanSuno asks "क्या यह ठीक हुआ?" ("Has this been fixed?").
-- `POST /api/complaints/[id]/followup { fixed: boolean }`:
-  - `true`: status becomes `resolved`, with event `followup_yes`.
-  - `false`: status becomes `escalated`, with events `followup_no` and `escalated`, and the response includes the escalation channel (zonal officer or helpline) plus a reminder script.
-- The ward-level count is `GET /api/complaints?ward=12`, aggregated by status.
-
-## 8. API summary
+## 7. API (`functions/src/app.ts`, served at `/demo-jansuno/asia-south1/api`)
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/health` | `{ ok: true, aiMode }` |
-| POST | `/api/classify` | Text to category and follow-ups |
-| POST | `/api/complaints` | Create, or merge into an existing complaint; returns `{ id, merged, channel, ward, zone }` |
-| GET | `/api/complaints` | List, filterable by `ward` and `status` (for the dashboard) |
-| GET | `/api/complaints/[id]` | Status, history and a Hindi status sentence |
-| POST | `/api/complaints/[id]/followup` | `{ fixed }`, which resolves or escalates |
+| GET | `/health` | `{ ok, backend: "firebase", aiMode, model }` |
+| POST | `/agent` | One conversational turn |
+| GET | `/area?lat&lng` | Ward and zone preview |
+| POST | `/complaints` | Direct create or merge |
+| GET | `/complaints` | List, plus `wards[]` summary |
+| GET | `/complaints/:id` | Status, events and a Hindi sentence. Accepts "1", "RNC 2026 1", etc. |
+| POST | `/complaints/:id/followup` | `{ simulate: true }` or `{ fixed: boolean }` |
 
-## 9. Configuration
+## 8. Configuration
 
-All reads go through `lib/env.ts`, and every value has a default:
+| Var | Service | Default | Notes |
+|---|---|---|---|
+| `OPENAI_API_KEY` | firebase (from optional `.env`) | *(empty)* | Empty means basic mode |
+| `OPENAI_MODEL` | firebase | `gpt-6-luna` | Agent model |
+| `FIREBASE_API_URL` | web | `http://firebase:5001/demo-jansuno/asia-south1/api` | Point it at a deployed function for cloud use |
 
-| Var | Default | Notes |
-|---|---|---|
-| `OPENAI_API_KEY` | *(empty)* | Empty or placeholder means basic mode |
-| `DATABASE_PATH` | `./data/jansuno.db` | Created automatically |
-| `CITY` | `ranchi` | Selects the adapter |
-
-## 10. Deployment (Docker)
-
-- Multi-stage `Dockerfile`: `deps` → `build` (`next build`, standalone) → `runner` (`node server.js`).
-- `better-sqlite3` is compiled in the build stage on the **same base image** as the runner.
-- `docker-compose.yml` has one service, `web`, with `ports: ["3000:3000"]`, an `env_file` marked optional (`required: false`), and a named volume `jansuno-data` mounted at `/app/data`, so SQLite survives restarts without host-permission issues.
-- The DB schema and seed are applied lazily on the first request, so there's no separate migration step.
+## 9. Docker
+- **`docker/firebase.Dockerfile`:** node 22, Java 21 and firebase-tools. The Firestore and UI emulators are downloaded at **build** time and the functions are compiled. The entrypoint writes the optional key to `functions/.env.local`.
+- **Persistence:** `--import` / `--export-on-exit` to `/data/export` on the named volume `firebase-data`.
+- **`client/Dockerfile`:** multi-stage Next.js standalone. `web` waits for `firebase` to be `service_healthy`, checked by curling `/api/health`.
