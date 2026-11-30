@@ -17,10 +17,9 @@ cd jansuno-ai
 docker compose up --build
 ```
 
-| URL | What |
-|---|---|
-| **http://localhost:3000** | JanSuno app. Use **Chrome** for Hindi voice |
-| http://localhost:4000 | Firebase Emulator UI: watch complaints land in Firestore live |
+Open **http://localhost:3000**. That's the JanSuno app and the only port published. Use **Chrome** for Hindi voice.
+
+> Dev tip: to browse Firestore in the Firebase Emulator UI, uncomment the `ports` block of the `firebase` service in `docker-compose.yml`, then open http://localhost:4000.
 
 - **No API keys and no Firebase account are needed.** The backend runs in the Firebase Emulator Suite with project `demo-jansuno`, fully offline.
 - **No `.env` needed.** Without an OpenAI key, the agent runs in **basic mode** with rule-based Hindi understanding. The UI shows "AI key not set."
@@ -61,7 +60,7 @@ Demo complaint types: **streetlight · garbage · road damage**.
 3. File the same issue about 50 m away. The agent warns "यह समस्या यहाँ पहले से दर्ज है" ("This problem is already registered here") and merges it, so you become the 2nd reporter.
 4. Say "मेरी शिकायत 1 का क्या हुआ" ("What happened to my complaint 1"). The agent answers the status by voice.
 5. On Status, press "+3 दिन" and answer "नहीं" ("no"). The complaint escalates to the zonal officer.
-6. Open http://localhost:4000 to see it all in Firestore.
+6. Open the Dashboard to see ward-level counts update live.
 
 ## 🗂️ Repo layout
 ```

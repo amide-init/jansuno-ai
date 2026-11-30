@@ -14,7 +14,7 @@ docker compose up
                          POST /agent ─▶ LangGraph agent
                          /complaints · /area · /health
       Firestore  :8080  complaints · reports · events · counters · photos · sessions
-      Emulator UI :4000
+      Emulator UI :4000  (internal; publish it only for dev)
 ```
 
 - Speech is handled **in the browser**. In Chrome, recognition uses Google's speech service. The backend receives only text.

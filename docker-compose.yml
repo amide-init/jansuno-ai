@@ -1,6 +1,5 @@
 # One command: docker compose up --build
-#   Web app        → http://localhost:3000
-#   Emulator UI    → http://localhost:4000  (see Firestore data live)
+#   App → http://localhost:3000  (the only published port)
 # No API keys or Firebase account required.
 services:
   firebase:
@@ -9,12 +8,13 @@ services:
       dockerfile: docker/firebase.Dockerfile
     image: jansuno-firebase
     container_name: jansuno-firebase
-    ports:
-      - "4000:4000"   # Emulator UI
-      - "4400:4400"   # Emulator hub (used by the UI)
-      - "4500:4500"   # Emulator logs (used by the UI)
-      - "5001:5001"   # Cloud Functions
-      - "8080:8080"   # Firestore
+    # No host ports: the web app reaches Functions over Docker's internal network.
+    # Dev only — to browse Firestore in the Emulator UI, uncomment all of these:
+    # ports:
+    #   - "4000:4000"   # Emulator UI
+    #   - "4400:4400"   # Emulator hub
+    #   - "4500:4500"   # Emulator logs
+    #   - "8080:8080"   # Firestore
     # Optional: put OPENAI_API_KEY in .env to give the agent a gpt-6-luna brain.
     env_file:
       - path: .env
