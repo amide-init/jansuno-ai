@@ -13,13 +13,13 @@ export default function AiModeBadge() {
 
   if (!mode) return null;
   return mode === "llm" ? (
-    <span className="badge bg-emerald-100 text-emerald-800">✨ AI मोड · 🔥 Firebase</span>
+    <span className="badge bg-emerald-100 text-emerald-800">✨ AI मोड</span>
   ) : (
     <span
       className="badge bg-amber-100 text-amber-900"
       title="OPENAI_API_KEY not set — using built-in Hindi keyword understanding"
     >
-      ⚙️ AI key not set<span className="hidden sm:inline"> · बेसिक मोड · 🔥 Firebase</span>
+      ⚙️ AI key not set<span className="hidden sm:inline"> · बेसिक मोड</span>
     </span>
   );
 }

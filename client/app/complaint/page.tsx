@@ -245,7 +245,7 @@ export default function ComplaintPage() {
 
       {offline && (
         <p className="rounded-xl bg-amber-100 p-3 text-amber-900">
-          ⏳ Firebase बैकएंड शुरू हो रहा है… कुछ सेकंड में दोबारा कोशिश कीजिए।
+          ⏳ सर्वर शुरू हो रहा है… कुछ सेकंड में दोबारा कोशिश कीजिए।
           <button className="ml-2 underline" onClick={() => void send({ type: "start" })}>फिर से</button>
         </p>
       )}
@@ -377,7 +377,7 @@ export default function ComplaintPage() {
       {steps.length > 0 && (
         <details className="card text-sm">
           <summary className="cursor-pointer font-semibold">
-            🧠 एजेंट के कदम (LangGraph) · {turn?.mode === "llm" ? "✨ AI" : "⚙️ बेसिक"} · 🔥 Firebase
+            🧠 एजेंट के कदम · {turn?.mode === "llm" ? "✨ AI" : "⚙️ बेसिक"}
           </summary>
           <ol className="mt-2 list-decimal space-y-0.5 pl-5 font-mono text-xs text-[var(--muted)]">
             {steps.map((st, i) => <li key={i}>{st}</li>)}

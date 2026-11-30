@@ -62,7 +62,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <div className="mx-auto max-w-3xl px-4 py-6 text-center text-sm text-[var(--muted)]">
             <p className="font-display text-base font-bold text-[var(--text)]">जनसुनो — हर आवाज़ की सुनवाई</p>
             <p>रांची नगर निगम क्षेत्र (डेमो) · आवाज़ की रिकॉर्डिंग जनसुनो सेव नहीं करता · DPDP Act 2023 के अनुरूप सहमति</p>
-            <p className="mt-1 text-xs">Built with voice using Wispr Flow · LangGraph agent on Firebase</p>
+            <p className="mt-1 text-xs">Built with voice using Wispr Flow</p>
           </div>
         </footer>
       </body>
