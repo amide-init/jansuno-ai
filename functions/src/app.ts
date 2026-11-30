@@ -13,6 +13,11 @@ import { getAiMode, getEnv } from "./env";
 
 export const app = express();
 app.disable("x-powered-by");
+// Firebase Hosting forwards "/api/health" unchanged; the emulator URL has no prefix.
+app.use((req, _res, next) => {
+  if (req.url === "/api" || req.url.startsWith("/api/")) req.url = req.url.slice(4) || "/";
+  next();
+});
 app.use(express.json({ limit: "2mb" }));
 
 const MAX_PHOTO_CHARS = 900_000; // stays under Firestore's 1 MB doc limit
