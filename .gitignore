@@ -9,3 +9,13 @@ next-env.d.ts
 data/*.db
 data/*.db-*
 .DS_Store
+functions/lib/
+functions/node_modules/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+*-debug.log
+.firebase/
+emulator-data/
+functions/.env
+functions/.secret.local
