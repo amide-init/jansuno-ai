@@ -100,6 +100,11 @@ In production, a scheduled function or IVR/WhatsApp would check in after N days.
 | GET | `/complaints` | List, plus `wards[]` summary |
 | GET | `/complaints/:id` | Status, events and a Hindi sentence. Accepts "1", "RNC 2026 1", etc. |
 | POST | `/complaints/:id/followup` | `{ simulate: true }` or `{ fixed: boolean }` |
+| POST | `/auth/otp` | `{ phone }` → `{ phone (masked), demoOtp }`. `demoOtp` is set because there's no SMS gateway ("SMS key not set") |
+| POST | `/auth/verify` | `{ phone, otp }` → `{ token, user }`. It creates or reuses a Firebase Auth user (emulator) by phone |
+| GET | `/me` · `/me/complaints` | `Authorization: Bearer <token>`. Lists the citizen's linked complaints |
+
+**Login and anonymity.** OTPs are hashed in `otps/{sha(phone)}` (5 min, 5 attempts). The session token is HMAC-signed with `SESSION_SECRET`; if that's empty, the secret is generated once and kept in `config/session`. `/agent` and `POST /complaints` accept `anonymous: true`. Without a token, or with `anonymous: true`, no citizen is linked. Otherwise the uid is added to the complaint's private `citizens[]` array, which is never returned by the API, and to the `reports/*` entry.
 
 ## 8. Configuration
 
@@ -107,6 +112,7 @@ In production, a scheduled function or IVR/WhatsApp would check in after N days.
 |---|---|---|---|
 | `OPENAI_API_KEY` | firebase (from optional `.env`) | *(empty)* | Empty means basic mode |
 | `OPENAI_MODEL` | firebase | `gpt-6-luna` | Agent model |
+| `SESSION_SECRET` | firebase | *(generated, stored in Firestore)* | Signs login tokens |
 | `FIREBASE_API_URL` | web | `http://firebase:5001/demo-jansuno/asia-south1/api` | Point it at a deployed function for cloud use |
 
 ## 9. Docker

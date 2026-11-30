@@ -43,6 +43,7 @@ client/
   app/complaint/page.tsx       # Thin voice client over POST /api/agent
   app/status/page.tsx          # Status by voice + simulated follow-up
   app/dashboard/page.tsx       # Ward counts
+  app/login/page.tsx · app/my/page.tsx  # OTP login (demo OTP shown) · my complaints + follow-up
   app/api/[...path]/route.ts   # Proxy → FIREBASE_API_URL (the `api` function)
   components/                  # Illustrations (Sohrai-style SVG), MicButton, VoiceInput, MapPicker, ChannelList, ConsentModal, AiModeBadge
   lib/speech/ · lib/i18n/hi.ts · lib/types.ts
@@ -53,6 +54,7 @@ functions/
   src/agent/session.ts         # Firestore-backed agent memory
   src/llm.ts                   # ChatOpenAI factory + structured output helpers (null without key)
   src/complaints.ts            # Firestore service: create-or-merge, follow-up, status sentence
+  src/auth.ts                  # phone + OTP login (Auth emulator), signed session tokens, anonymity
   src/domain/                  # classifier, router + ranchi adapter, dedup, ids, geo, i18n, types
   src/data/ranchi.json         # demo wards/zones/departments/channels (verified:false)
 docker/firebase.Dockerfile · docker/firebase-entrypoint.sh

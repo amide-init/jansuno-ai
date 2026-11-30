@@ -50,7 +50,8 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full design.
 | 🔁 **Duplicate merging** | Warns *before* filing if the same issue is already reported within 100 m, then merges it and raises its priority |
 | 📞 **Follow-up and escalation** | "क्या ठीक हुआ?" ("Has it been fixed?") If not, it escalates to the zonal officer or helpline with a reminder |
 | 📊 **Status by voice and a ward dashboard** | "मेरी शिकायत 1 का क्या हुआ?" ("What happened to my complaint 1?"), plus public ward-level counts |
-| 🔒 **Consent-first** | Mic and location consent in line with the DPDP Act 2023. JanSuno stores no audio |
+| 📱 **Login or anonymous** | Phone + OTP login (Firebase Auth emulator) to track *your* complaints in “मेरी शिकायतें” and answer follow-ups. Or file **anonymously**: no number is linked, track by complaint ID. With no SMS key, the OTP is shown on screen (“SMS key not set”) |
+| 🔒 **Consent-first** | Mic and location consent in line with the DPDP Act 2023. JanSuno stores no audio; the browser's speech service does the speech-to-text |
 
 Demo complaint types: **streetlight · garbage · road damage**.
 
