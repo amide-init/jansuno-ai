@@ -1,0 +1,35 @@
+{
+  "city": "ranchi",
+  "cityName": "रांची",
+  "body": "रांची नगर निगम (RMC)",
+  "idPrefix": "RNC",
+  "center": [23.3441, 85.3096],
+  "note": "ILLUSTRATIVE DEMO DATA. Ward/zone groupings and centroids are approximate and not official RMC boundaries. Fill in channel targets from official RMC sources and set verified=true before any real use.",
+  "zones": [
+    { "id": "Z1", "name": "उत्तर ज़ोन (डेमो)", "officer": { "label": "ज़ोनल अधिकारी – उत्तर ज़ोन", "target": "", "verified": false } },
+    { "id": "Z2", "name": "मध्य ज़ोन (डेमो)", "officer": { "label": "ज़ोनल अधिकारी – मध्य ज़ोन", "target": "", "verified": false } },
+    { "id": "Z3", "name": "दक्षिण ज़ोन (डेमो)", "officer": { "label": "ज़ोनल अधिकारी – दक्षिण ज़ोन", "target": "", "verified": false } }
+  ],
+  "wards": [
+    { "id": "D01", "name": "कांके रोड", "zone": "Z1", "lat": 23.4120, "lng": 85.3190 },
+    { "id": "D02", "name": "मोरहाबादी", "zone": "Z1", "lat": 23.3960, "lng": 85.3300 },
+    { "id": "D03", "name": "बरियातू", "zone": "Z1", "lat": 23.3900, "lng": 85.3480 },
+    { "id": "D04", "name": "रातू रोड", "zone": "Z1", "lat": 23.3860, "lng": 85.3100 },
+    { "id": "D05", "name": "लालपुर", "zone": "Z2", "lat": 23.3740, "lng": 85.3340 },
+    { "id": "D06", "name": "कोकर", "zone": "Z2", "lat": 23.3790, "lng": 85.3600 },
+    { "id": "D07", "name": "अपर बाज़ार / मेन रोड", "zone": "Z2", "lat": 23.3640, "lng": 85.3230 },
+    { "id": "D08", "name": "हरमू", "zone": "Z3", "lat": 23.3560, "lng": 85.3010 },
+    { "id": "D09", "name": "हिनू", "zone": "Z3", "lat": 23.3460, "lng": 85.3080 },
+    { "id": "D10", "name": "डोरंडा", "zone": "Z3", "lat": 23.3320, "lng": 85.3210 }
+  ],
+  "departments": {
+    "streetlight": { "name": "विद्युत / स्ट्रीट लाइट विभाग", "en": "Electrical – Street Lighting" },
+    "garbage": { "name": "स्वच्छता / ठोस कचरा प्रबंधन", "en": "Sanitation – Solid Waste" },
+    "road_damage": { "name": "अभियंत्रण / सड़क विभाग", "en": "Engineering – Roads" }
+  },
+  "channels": {
+    "whatsapp": { "label": "RMC आधिकारिक व्हाट्सऐप", "target": "", "verified": false },
+    "portal": { "label": "स्मार्ट रांची पोर्टल", "target": "", "verified": false },
+    "tollfree": { "label": "RMC टोल-फ़्री हेल्पलाइन", "target": "", "verified": false }
+  }
+}
