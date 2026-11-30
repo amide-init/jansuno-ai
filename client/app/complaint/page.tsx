@@ -13,6 +13,7 @@ import { CATEGORY_ART, CameraArt, CelebrateArt, MapPinArt, ThumbsArt } from "@/c
 import type { LatLng } from "@/components/MapPicker";
 import VoiceInput from "@/components/VoiceInput";
 import { CATEGORY_EMOJI, CATEGORY_HI, hi } from "@/lib/i18n/hi";
+import { authFetch } from "@/lib/session";
 import { speak, stopSpeaking, useSpeechRecognition } from "@/lib/speech";
 import { CATEGORIES, type Area, type Category, type Complaint } from "@/lib/types";
 
@@ -45,6 +46,7 @@ interface AgentTurn {
   };
   complaint: Complaint | null;
   merged: boolean;
+  anonymous: boolean;
 }
 
 type Msg = { from: "bot" | "user"; text: string };
@@ -89,6 +91,7 @@ export default function ComplaintPage() {
   const [geoMsg, setGeoMsg] = useState<string | null>(null);
 
   const threadId = useRef<string | undefined>(undefined);
+  const anonymousRef = useRef(true);
   const voiceOn = useRef(false);
   const logEnd = useRef<HTMLDivElement>(null);
 
@@ -104,10 +107,9 @@ export default function ComplaintPage() {
     if (userText) setLog((l) => [...l, { from: "user", text: userText }]);
     setBusy(true);
     try {
-      const res = await fetch("/api/agent", {
+      const res = await authFetch("/api/agent", {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ threadId: threadId.current, input }),
+        body: JSON.stringify({ threadId: threadId.current, input, anonymous: anonymousRef.current }),
       });
       if (res.status === 503) {
         setOffline(true);
@@ -134,7 +136,8 @@ export default function ComplaintPage() {
     void send({ type: "text", text }, text);
   }
 
-  async function agree() {
+  async function agree(anonymous: boolean) {
+    anonymousRef.current = anonymous;
     setConsent(true);
     const params = new URLSearchParams(window.location.search);
     voiceOn.current = params.get("auto") === "1" && speech.supported;
@@ -355,6 +358,11 @@ export default function ComplaintPage() {
               <p className="text-4xl font-bold tracking-wider text-[var(--brand)]">{turn.complaint.id}</p>
               {turn.merged && (
                 <p className="font-semibold">👥 {turn.complaint.reportCount} नागरिकों ने यह समस्या बताई · प्राथमिकता {turn.complaint.priority}/5</p>
+              )}
+              {turn.anonymous ? (
+                <p className="mx-auto max-w-sm rounded-xl bg-[var(--surface-2)] p-2 text-sm">🕶️ गुमनाम शिकायत — यह नंबर लिख लीजिए, इसी से स्थिति पता चलेगी।</p>
+              ) : (
+                <p className="mx-auto max-w-sm rounded-xl bg-[var(--leaf-soft)] p-2 text-sm">📱 आपके नंबर से जुड़ी — <Link href="/my" className="font-bold underline">मेरी शिकायतें</Link> में ट्रैक करें।</p>
               )}
               <div className="flex flex-wrap justify-center gap-3 pt-2">
                 <Link href={`/status?id=${turn.complaint.id}`} className="btn-primary">📋 स्थिति देखें</Link>

@@ -104,6 +104,15 @@ export default function Home() {
         <LiveStats />
       </section>
 
+      <section className="card flex flex-col items-center gap-3 bg-[var(--surface-2)] text-center sm:flex-row sm:text-left">
+        <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white text-3xl shadow-sm" aria-hidden>📱</span>
+        <div className="flex-1">
+          <h2 className="text-lg font-extrabold">अपनी शिकायतें ट्रैक करें — या गुमनाम रहें</h2>
+          <p className="text-sm text-[var(--muted)]">मोबाइल नंबर से लॉगिन करें तो फ़ॉलो-अप और एस्केलेशन आपके हाथ में। नाम नहीं बताना? गुमनाम शिकायत भी कर सकते हैं।</p>
+        </div>
+        <Link href="/my" className="btn-primary shrink-0">👤 मेरी शिकायतें</Link>
+      </section>
+
       <section className="grid grid-cols-2 gap-3">
         <Link href="/status" className="pic-btn flex-row justify-center py-4 text-base">📋 शिकायत की स्थिति</Link>
         <Link href="/dashboard" className="pic-btn flex-row justify-center py-4 text-base">📊 वार्ड डैशबोर्ड</Link>
