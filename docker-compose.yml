@@ -1,17 +1,47 @@
+# One command: docker compose up --build
+#   Web app        → http://localhost:3000
+#   Emulator UI    → http://localhost:4000  (see Firestore data live)
+# No API keys or Firebase account required.
 services:
-  web:
-    build: .
-    image: jansuno-ai
-    container_name: jansuno
+  firebase:
+    build:
+      context: .
+      dockerfile: docker/firebase.Dockerfile
+    image: jansuno-firebase
+    container_name: jansuno-firebase
     ports:
-      - "3000:3000"
-    # Optional: the app runs fine without a .env file (basic mode, no API keys).
+      - "4000:4000"   # Emulator UI
+      - "4400:4400"   # Emulator hub (used by the UI)
+      - "4500:4500"   # Emulator logs (used by the UI)
+      - "5001:5001"   # Cloud Functions
+      - "8080:8080"   # Firestore
+    # Optional: put OPENAI_API_KEY in .env to give the agent a gpt-6-luna brain.
     env_file:
       - path: .env
         required: false
     volumes:
-      - jansuno-data:/app/data
+      - firebase-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:5001/demo-jansuno/asia-south1/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+  web:
+    build: ./client
+    image: jansuno-web
+    container_name: jansuno-web
+    ports:
+      - "3000:3000"
+    environment:
+      FIREBASE_API_URL: http://firebase:5001/demo-jansuno/asia-south1/api
+    depends_on:
+      firebase:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
-  jansuno-data:
+  firebase-data:

@@ -1,10 +1,8 @@
-node_modules
-.next
 .git
+client
+**/node_modules
+functions/lib
+*.log
 .env
 .env.*
 !.env.example
-data/*.db
-data/*.db-*
-*.md
-!README.md
