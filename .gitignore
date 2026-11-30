@@ -18,4 +18,6 @@ ui-debug.log
 .firebase/
 emulator-data/
 functions/.env
+functions/.env.*
+client/out/
 functions/.secret.local
