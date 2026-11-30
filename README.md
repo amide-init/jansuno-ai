@@ -4,6 +4,7 @@
 
 JanSuno is a Hindi voice-first civic grievance agent. A citizen speaks a complaint in their own language. A **LangGraph agent** running on **Firebase Cloud Functions** understands it, asks short follow-up questions, takes a map pin, detects duplicates, routes the complaint to the right municipal department and channel, and gives back a complaint ID. Then it **owns the follow-up**.
 
+> 🌐 **Live demo:** https://jansuno-ai.web.app (Chrome recommended for Hindi voice)  
 > Track: **Civic Services** · Scaler × Wispr Flow "India Runs on Voice" hackathon
 > MVP city: **Ranchi** (RMC) · Language: **Hindi** · UI: picture-first, Sohrai/Khovar folk-art inspired
 
@@ -85,14 +86,18 @@ firebase emulators:start --project demo-jansuno     # needs Java 21
 cd client && npm install && npm run dev            # http://localhost:3000
 ```
 
-### Deploy to real Firebase (optional)
+### Deploy to Firebase (how the live demo runs)
+The live demo shares a Firebase project with other apps, so everything is isolated: its own functions codebase (`jansuno`), a named Firestore database (`jansuno`) and its own Hosting site. The production config is `firebase.prod.json`. `firebase.json` stays emulator-only for Docker.
 ```bash
-firebase use <your-project>
-echo "OPENAI_API_KEY=sk-..." > functions/.env   # optional; never commit this file
-firebase deploy --only functions,firestore
-# then run the client with FIREBASE_API_URL=https://asia-south1-<project>.cloudfunctions.net/api
+# functions/.env.<projectId>  (not committed)
+#   FIRESTORE_DATABASE=jansuno
+#   AUTH_BACKEND=firestore        # login users live in our DB, not the project's Auth
+firebase firestore:databases:create jansuno --location asia-south1 --project <project>
+firebase hosting:sites:create <site> --project <project>
+cd functions && npm run build && cd ../client && npm run build:static && cd ..
+firebase deploy --config firebase.prod.json --project <project> --only functions:jansuno,firestore,hosting
 ```
-Real phone login needs Phone sign-in enabled in Firebase Auth and an SMS gateway. Until then, the OTP is shown on screen.
+The web app is a static export served by Hosting, and `/api/**` is rewritten to the `api` function. The live demo has no SMS key, so the OTP is shown on screen.
 
 ## 🗣️ Built with voice
 Voice is the product's primary interface. We wrote our spec, prompts and docs by voice using **Wispr Flow**.
