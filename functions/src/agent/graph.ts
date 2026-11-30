@@ -138,7 +138,7 @@ async function checkDuplicate(s: State): Promise<Update> {
 
 function askPhoto(s: State): Update {
   const dupNote = s.duplicate
-    ? `यह समस्या यहाँ पहले से दर्ज है — ${s.duplicate.reportCount} लोग बता चुके हैं। आपकी रिपोर्ट इसमें जुड़कर प्राथमिकता बढ़ाएगी। `
+    ? `यह समस्या यहाँ पहले से दर्ज है — ${s.duplicate.reportCount === 1 ? "1 व्यक्ति बता चुका है" : `${s.duplicate.reportCount} लोग बता चुके हैं`}। आपकी रिपोर्ट इसमें जुड़कर प्राथमिकता बढ़ाएगी। `
     : `जगह: ${s.area?.wardName ?? ""}। `;
   return { trace: ["ask_photo"], stage: "photo", expect: "photo", reply: dupNote + hi.askPhoto };
 }
