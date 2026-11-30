@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Baloo_2, Hind } from "next/font/google";
 import Link from "next/link";
+import AccountButton from "@/components/AccountButton";
 import AiModeBadge from "@/components/AiModeBadge";
 import { LogoMark } from "@/components/Logo";
 import "./globals.css";
@@ -47,6 +48,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   <span className="sr-only sm:hidden">{n.label}</span>
                 </Link>
               ))}
+              <AccountButton />
               <AiModeBadge />
             </div>
           </nav>
