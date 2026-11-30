@@ -72,10 +72,15 @@ export async function verifyOtp(phone: string, otp: string): Promise<VerifyResul
   }
   await ref.delete();
 
-  const auth = getAuth();
-  const user = await auth.getUserByPhoneNumber(phone).catch(() => auth.createUser({ phoneNumber: phone }));
-  await col.users().doc(user.uid).set({ phone, lastLoginAt: new Date().toISOString() }, { merge: true });
-  const citizen = { uid: user.uid, phone };
+  let uid: string;
+  if (getEnv().authBackend === "firestore") {
+    uid = `p_${sha(phone).slice(0, 24)}`; // stays out of a shared project's Auth users
+  } else {
+    const auth = getAuth();
+    uid = (await auth.getUserByPhoneNumber(phone).catch(() => auth.createUser({ phoneNumber: phone }))).uid;
+  }
+  await col.users().doc(uid).set({ phone, lastLoginAt: new Date().toISOString() }, { merge: true });
+  const citizen = { uid, phone };
   return { ok: true, token: await signToken(citizen), citizen };
 }
 

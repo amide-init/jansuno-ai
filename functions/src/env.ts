@@ -11,6 +11,10 @@ export function getEnv() {
     openaiApiKey: PLACEHOLDERS.has(key) ? "" : key,
     openaiModel: read("OPENAI_MODEL", "gpt-6-luna"),
     city: read("CITY", "ranchi"),
+    /** Named Firestore database ("(default)" locally; "jansuno" on the shared cloud project). */
+    firestoreDatabase: read("FIRESTORE_DATABASE", "(default)"),
+    /** "firebase" = Firebase Auth users (emulator); "firestore" = users only in our own DB. */
+    authBackend: read("AUTH_BACKEND", "firebase") === "firestore" ? ("firestore" as const) : ("firebase" as const),
     sessionSecret: PLACEHOLDERS.has(read("SESSION_SECRET")) ? "" : read("SESSION_SECRET"),
   };
 }
