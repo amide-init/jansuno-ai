@@ -2,6 +2,8 @@
 // Status by voice + simulated "3 days later" follow-up with resolve / escalate.
 import { useEffect, useRef, useState } from "react";
 import ChannelList from "@/components/ChannelList";
+import { CATEGORY_ART } from "@/components/Illustrations";
+import { Avatar } from "@/components/Logo";
 import VoiceInput from "@/components/VoiceInput";
 import { CATEGORY_EMOJI, CATEGORY_HI, STATUS_HI, hi, isNo, isYes } from "@/lib/i18n/hi";
 import { speak, stopSpeaking, useSpeechRecognition } from "@/lib/speech";
@@ -109,9 +111,15 @@ export default function StatusPage() {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-bold">📋 शिकायत की स्थिति</h1>
+      <div className="flex items-center gap-3">
+        <span className="grid h-16 w-16 place-items-center rounded-2xl bg-[var(--sky-soft)] text-3xl" aria-hidden>📋</span>
+        <div>
+          <h1 className="text-2xl font-extrabold sm:text-3xl">शिकायत की स्थिति</h1>
+          <p className="text-sm text-[var(--muted)]">नंबर बोलिए — जैसे “एक” या “RNC 2026 0001”</p>
+        </div>
+      </div>
 
-      <p className="bubble-bot" aria-live="polite">{message}</p>
+      <div className="flex items-start gap-2" aria-live="polite"><Avatar /><p className="bubble-bot max-w-[85%]">{message}</p></div>
 
       <VoiceInput
         supported={speech.supported}
@@ -125,9 +133,10 @@ export default function StatusPage() {
       />
 
       {c && (
-        <section className="card space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-2xl font-bold tracking-wider text-[var(--brand)]">{c.id}</p>
+        <section className="card card-lift space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {(() => { const Art = CATEGORY_ART[c.category]; return <Art className="h-14 w-14 rounded-xl" />; })()}
+            <p className="font-display text-2xl font-extrabold tracking-wider text-[var(--brand)]">{c.id}</p>
             <span className={`badge ${STATUS_COLOR[c.status]}`}>{STATUS_HI[c.status]}</span>
             <span className="badge bg-[var(--surface-2)]">प्राथमिकता {c.priority}/5</span>
           </div>
@@ -137,9 +146,9 @@ export default function StatusPage() {
           <p>👥 {c.reportCount} नागरिकों ने रिपोर्ट किया</p>
           {c.photo && <img src={c.photo} alt="शिकायत की फ़ोटो" className="h-40 rounded-xl object-cover" />}
 
-          <ol className="space-y-1 border-l-2 border-[var(--line)] pl-4 text-sm">
+          <ol className="space-y-2 border-l-2 border-dashed border-[var(--ochre)] pl-5 text-sm">
             {data!.events.map((e, i) => (
-              <li key={i} className="break-words">
+              <li key={i} className="relative break-words before:absolute before:-left-[27px] before:top-1.5 before:h-3 before:w-3 before:rounded-full before:bg-[var(--brand)] before:ring-4 before:ring-[var(--brand-soft)]">
                 <b>{EVENT_HI[e.type]}</b>
                 {e.note ? ` — ${e.note}` : ""}
                 <span className="ml-2 text-[var(--muted)]">{new Date(e.createdAt).toLocaleString("hi-IN")}</span>

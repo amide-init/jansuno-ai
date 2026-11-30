@@ -42,18 +42,25 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-bold">📊 वार्ड डैशबोर्ड</h1>
+      <div className="flex items-center gap-3">
+        <span className="grid h-16 w-16 place-items-center rounded-2xl bg-[var(--leaf-soft)] text-3xl" aria-hidden>📊</span>
+        <div>
+          <h1 className="text-2xl font-extrabold sm:text-3xl">वार्ड डैशबोर्ड</h1>
+          <p className="text-sm text-[var(--muted)]">हर वार्ड का हिसाब — सबके सामने, कोई निजी जानकारी नहीं</p>
+        </div>
+      </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
-          ["खुली", totals.open, "text-blue-700 dark:text-blue-300"],
-          ["एस्केलेट", totals.escalated, "text-red-700 dark:text-red-300"],
-          ["हल", totals.resolved, "text-emerald-700 dark:text-emerald-300"],
-          ["कुल रिपोर्ट", totals.reports, "text-[var(--brand)]"],
-        ].map(([label, n, color]) => (
-          <div key={label as string} className="card text-center">
-            <p className={`text-3xl font-bold ${color}`}>{n as number}</p>
-            <p className="text-sm text-[var(--muted)]">{label as string}</p>
+          ["⏳", "खुली", totals.open, "text-[var(--indigo)]", "bg-[var(--sky-soft)]"],
+          ["⬆️", "एस्केलेट", totals.escalated, "text-red-700", "bg-red-50"],
+          ["✅", "हल", totals.resolved, "text-[var(--leaf)]", "bg-[var(--leaf-soft)]"],
+          ["🗣️", "कुल आवाज़ें", totals.reports, "text-[var(--brand)]", "bg-[var(--brand-soft)]"],
+        ].map(([icon, label, n, color, bg]) => (
+          <div key={label as string} className={`rounded-2xl ${bg} p-4 text-center shadow-sm`}>
+            <p className="text-2xl" aria-hidden>{icon as string}</p>
+            <p className={`font-display text-4xl font-extrabold leading-none ${color}`}>{n as number}</p>
+            <p className="mt-1 text-sm font-semibold text-[var(--muted)]">{label as string}</p>
           </div>
         ))}
       </div>
@@ -78,7 +85,7 @@ export default function Dashboard() {
                   <td className="p-3 font-medium">{w.wardName} <span className="text-[var(--muted)]">({w.ward})</span></td>
                   <td className="p-3">{w.zoneName}</td>
                   <td className="p-3 text-right">{w.open}</td>
-                  <td className="p-3 text-right font-semibold text-red-700 dark:text-red-300">{w.escalated}</td>
+                  <td className={`p-3 text-right font-semibold ${w.escalated ? "text-red-700" : ""}`}>{w.escalated}</td>
                   <td className="p-3 text-right">{w.resolved}</td>
                   <td className="p-3 text-right">{w.reports}</td>
                 </tr>
