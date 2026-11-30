@@ -20,5 +20,5 @@ RUN cd functions && npm run build
 
 COPY docker/firebase-entrypoint.sh /usr/local/bin/firebase-entrypoint
 RUN chmod +x /usr/local/bin/firebase-entrypoint
-EXPOSE 4000 4400 4500 5001 8080
+EXPOSE 4000 4400 4500 5001 8080 9099
 CMD ["firebase-entrypoint"]

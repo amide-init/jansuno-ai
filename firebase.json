@@ -4,7 +4,12 @@
       "source": "functions",
       "codebase": "default",
       "runtime": "nodejs22",
-      "ignore": ["node_modules", ".git", "*.log", "src"]
+      "ignore": [
+        "node_modules",
+        ".git",
+        "*.log",
+        "src"
+      ]
     }
   ],
   "firestore": {
@@ -12,11 +17,31 @@
     "indexes": "firestore.indexes.json"
   },
   "emulators": {
-    "functions": { "host": "0.0.0.0", "port": 5001 },
-    "firestore": { "host": "0.0.0.0", "port": 8080 },
-    "ui": { "enabled": true, "host": "0.0.0.0", "port": 4000 },
-    "hub": { "host": "0.0.0.0", "port": 4400 },
-    "logging": { "host": "0.0.0.0", "port": 4500 },
+    "functions": {
+      "host": "0.0.0.0",
+      "port": 5001
+    },
+    "firestore": {
+      "host": "0.0.0.0",
+      "port": 8080
+    },
+    "auth": {
+      "host": "0.0.0.0",
+      "port": 9099
+    },
+    "ui": {
+      "enabled": true,
+      "host": "0.0.0.0",
+      "port": 4000
+    },
+    "hub": {
+      "host": "0.0.0.0",
+      "port": 4400
+    },
+    "logging": {
+      "host": "0.0.0.0",
+      "port": 4500
+    },
     "singleProjectMode": true
   }
 }

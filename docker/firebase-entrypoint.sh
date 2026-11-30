@@ -7,9 +7,10 @@ cd /app
 : > functions/.env.local
 [ -n "$OPENAI_API_KEY" ] && printf 'OPENAI_API_KEY=%s\n' "$OPENAI_API_KEY" >> functions/.env.local
 [ -n "$OPENAI_MODEL" ] && printf 'OPENAI_MODEL=%s\n' "$OPENAI_MODEL" >> functions/.env.local
+[ -n "$SESSION_SECRET" ] && printf 'SESSION_SECRET=%s\n' "$SESSION_SECRET" >> functions/.env.local
 
 IMPORT=""
 EXPORT_DIR=/data/export
 if [ -f "$EXPORT_DIR/firebase-export-metadata.json" ]; then IMPORT="--import $EXPORT_DIR"; fi
 
-exec firebase emulators:start --project demo-jansuno --only functions,firestore,ui $IMPORT --export-on-exit "$EXPORT_DIR"
+exec firebase emulators:start --project demo-jansuno --only functions,firestore,auth,ui $IMPORT --export-on-exit "$EXPORT_DIR"

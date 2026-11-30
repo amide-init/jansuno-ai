@@ -13,4 +13,5 @@ export const col = {
   counters: () => db.collection("counters"),
   photos: () => db.collection("photos"),
   sessions: () => db.collection("sessions"),
+  users: () => db.collection("users"),
 };
