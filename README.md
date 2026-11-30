@@ -26,11 +26,17 @@ Open **http://localhost:3000**. That's the JanSuno app and the only port publish
 - **Optional AI mode:** `cp .env.example .env`, set `OPENAI_API_KEY`, then run `docker compose up -d`. The agent's understanding and question phrasing switch to `gpt-6-luna`.
 - The first start takes about 30 s while the emulators boot. The web app waits for the backend to be healthy.
 
+**Troubleshooting**
+- *Port 3000 already in use:* stop the other app, or change the left side of `"3000:3000"`.
+- *Fresh demo data:* `docker compose down -v` wipes Firestore. Data otherwise survives restarts.
+- *Mic doesn't work:* use Chrome or Edge on `localhost` and allow microphone access. Without speech support, a text box appears instead.
+
 ## 🧱 Architecture
 
 ```
 client/  (Next.js, :3000)                functions/  (Firebase Cloud Functions, :5001)
  voice UI · map · status · dashboard      Express API  ─▶  LangGraph agent
+ login (OTP) · my complaints                 │ /auth · /me  (Firebase Auth emulator)
  Web Speech API (hi-IN) STT + TTS            │               ├─ understand  (gpt-6-luna | Hindi rules)
  /api/* ── proxy ───────────────────────────▶│               ├─ ask_followup / ask_location / ask_photo
                                              │               ├─ resolve_area · check_duplicate
@@ -56,12 +62,13 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full design.
 Demo complaint types: **streetlight · garbage · road damage**.
 
 ## 🎬 Demo script (2 min)
-1. Tap 🎤 and say "मेरे घर के बाहर की लाइट 3 दिन से खराब है" ("The light outside my house has been broken for 3 days"). The agent already knows the category and the duration, so it asks only for a landmark.
+1. Tap 🎤, choose **गुमनाम** (anonymous) or log in on the consent screen, and say "मेरे घर के बाहर की लाइट 3 दिन से खराब है" ("The light outside my house has been broken for 3 days"). The agent already knows the category and the duration, so it asks only for a landmark.
 2. Say the landmark, tap the map, skip the photo, and say "हाँ" ("yes"). JanSuno says "आपकी शिकायत दर्ज हो गई… RNC-2026-0001" ("Your complaint has been registered… RNC-2026-0001").
 3. File the same issue about 50 m away. The agent warns "यह समस्या यहाँ पहले से दर्ज है" ("This problem is already registered here") and merges it, so you become the 2nd reporter.
 4. Say "मेरी शिकायत 1 का क्या हुआ" ("What happened to my complaint 1"). The agent answers the status by voice.
 5. On Status, press "+3 दिन" and answer "नहीं" ("no"). The complaint escalates to the zonal officer.
 6. Open the Dashboard to see ward-level counts update live.
+7. Tap **लॉगिन** (login), enter any 10-digit mobile number, and type the demo OTP shown on screen. File a complaint "मेरे नंबर से" ("with my number"). It appears in **मेरी शिकायतें** (My complaints), where you can answer "ठीक हुआ?" ("Is it fixed?"). Anonymous complaints never appear there.
 
 ## 🗂️ Repo layout
 ```
@@ -81,10 +88,11 @@ cd client && npm install && npm run dev            # http://localhost:3000
 ### Deploy to real Firebase (optional)
 ```bash
 firebase use <your-project>
-firebase functions:secrets:set OPENAI_API_KEY   # optional
+echo "OPENAI_API_KEY=sk-..." > functions/.env   # optional; never commit this file
 firebase deploy --only functions,firestore
 # then run the client with FIREBASE_API_URL=https://asia-south1-<project>.cloudfunctions.net/api
 ```
+Real phone login needs Phone sign-in enabled in Firebase Auth and an SMS gateway. Until then, the OTP is shown on screen.
 
 ## 🗣️ Built with voice
 Voice is the product's primary interface. We wrote our spec, prompts and docs by voice using **Wispr Flow**.
