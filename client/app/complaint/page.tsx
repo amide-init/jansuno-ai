@@ -7,6 +7,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import ChannelList from "@/components/ChannelList";
 import ConsentModal from "@/components/ConsentModal";
+import { Avatar } from "@/components/Logo";
+import Stepper, { type FlowStep } from "@/components/Stepper";
 import { CATEGORY_ART, CameraArt, CelebrateArt, MapPinArt, ThumbsArt } from "@/components/Illustrations";
 import type { LatLng } from "@/components/MapPicker";
 import VoiceInput from "@/components/VoiceInput";
@@ -214,15 +216,20 @@ export default function ComplaintPage() {
   const s = turn?.summary;
   const done = expect === "done" && turn?.complaint;
   const CategoryArt = s?.category ? CATEGORY_ART[s.category] : null;
+  const flowStep: FlowStep = expect === "location" ? 1 : expect === "photo" ? 2 : expect === "yesno" ? 3 : expect === "done" ? 4 : 0;
 
   return (
     <div className="space-y-5">
       {consent === null && <ConsentModal onAgree={agree} onDecline={() => setConsent(false)} />}
 
+      <section className="card card-lift space-y-4">
+        <Stepper current={flowStep} />
+      </section>
+
       <div className="flex items-center gap-3">
-        {CategoryArt ? <CategoryArt className="h-14 w-14 shrink-0" /> : <span className="text-4xl" aria-hidden>🎙️</span>}
+        {CategoryArt ? <CategoryArt className="h-16 w-16 shrink-0 rounded-2xl shadow-sm" /> : <span className="grid h-16 w-16 place-items-center rounded-2xl bg-[var(--brand-soft)] text-3xl" aria-hidden>🎙️</span>}
         <div>
-          <h1 className="text-2xl font-bold">शिकायत दर्ज करें</h1>
+          <h1 className="text-2xl font-extrabold sm:text-3xl">शिकायत दर्ज करें</h1>
           {s?.category && (
             <p className="text-sm text-[var(--muted)]">
               {CATEGORY_HI[s.category]}
@@ -241,11 +248,19 @@ export default function ComplaintPage() {
       )}
 
       <section className="card min-h-40 space-y-3" aria-live="polite">
-        {log.length === 0 && <p className="text-[var(--muted)]">{hi.greet}</p>}
-        {log.map((m, i) => (
-          <p key={i} className={m.from === "bot" ? "bubble-bot" : "bubble-user"}>{m.text}</p>
-        ))}
-        {busy && <p className="bubble-bot animate-pulse">…</p>}
+        {log.length === 0 && (
+          <div className="flex items-start gap-2"><Avatar /><p className="bubble-bot max-w-[85%]">{hi.greet}</p></div>
+        )}
+        {log.map((m, i) =>
+          m.from === "bot" ? (
+            <div key={i} className="flex items-start gap-2"><Avatar /><p className="bubble-bot max-w-[85%]">{m.text}</p></div>
+          ) : (
+            <p key={i} className="bubble-user">{m.text}</p>
+          ),
+        )}
+        {busy && (
+          <div className="flex items-center gap-2"><Avatar /><p className="bubble-bot animate-pulse tracking-[0.3em]">•••</p></div>
+        )}
         <div ref={logEnd} />
       </section>
 
