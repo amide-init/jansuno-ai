@@ -89,7 +89,21 @@ function Border({ y, w }: { y: number; w: number }) {
 export function VillageHero(props: P) {
   return (
     <Svg viewBox="0 0 400 220" {...props}>
-      <rect width="400" height="220" fill={SKY} />
+      <defs>
+        <linearGradient id="hero-sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffe1b0" />
+          <stop offset="1" stopColor="#fff6e6" />
+        </linearGradient>
+      </defs>
+      <rect width="400" height="220" fill="url(#hero-sky)" />
+      <g fill="#fffaf0" opacity="0.9">
+        <ellipse cx="90" cy="48" rx="26" ry="9" /><ellipse cx="112" cy="42" rx="18" ry="8" />
+        <ellipse cx="210" cy="30" rx="22" ry="7" /><ellipse cx="228" cy="26" rx="14" ry="6" />
+      </g>
+      <g stroke={INK} strokeWidth="2" fill="none" strokeLinecap="round">
+        <path d="M150 60 q5 -5 10 0 q5 -5 10 0" /><path d="M176 74 q4 -4 8 0 q4 -4 8 0" />
+      </g>
+      <path d="M0 132 Q70 108 140 126 T280 120 T400 118 V220 H0 Z" fill={LEAF} opacity="0.35" />
       <circle cx="330" cy="52" r="26" fill={OCHRE} />
       <g stroke={OCHRE} strokeWidth="3" strokeLinecap="round">
         {Array.from({ length: 10 }).map((_, i) => {
@@ -159,8 +173,8 @@ export function PotholeArt(props: P) {
 export function MapPinArt(props: P) {
   return (
     <Svg viewBox="0 0 120 120" {...props}>
-      <rect width="120" height="120" rx="20" fill={SKY} />
-      <path d="M10 90 L40 74 L70 88 L110 70 V110 H10 Z" fill={LEAF} opacity="0.6" />
+      <rect width="120" height="120" rx="60" fill={SKY} />
+      <path d="M14 92 L40 76 L70 90 L106 72 Q100 104 60 112 Q24 108 14 92 Z" fill={LEAF} opacity="0.6" />
       <path d="M60 22 c-16 0 -26 12 -26 26 c0 20 26 44 26 44 s26 -24 26 -44 c0 -14 -10 -26 -26 -26 Z" fill={EARTH} stroke={INK} strokeWidth="3" />
       <circle cx="60" cy="48" r="9" fill={CREAM} />
     </Svg>
@@ -204,6 +218,30 @@ export function CelebrateArt(props: P) {
           <path key={i} d={`M${x} ${y - 6} l2 4 l4 2 l-4 2 l-2 4 l-2 -4 l-4 -2 l4 -2 Z`} />
         ))}
       </g>
+    </Svg>
+  );
+}
+
+export function SpeakArt(props: P) {
+  return (
+    <Svg viewBox="0 0 120 120" {...props}>
+      <rect width="120" height="120" rx="60" fill={SKY} />
+      <Villager x={48} y={96} s={1.5} color={INK} speaking />
+      <path d="M0 96 H120" stroke={EARTH} strokeWidth="4" />
+    </Svg>
+  );
+}
+
+export function TicketArt(props: P) {
+  return (
+    <Svg viewBox="0 0 120 120" {...props}>
+      <rect width="120" height="120" rx="60" fill={SKY} />
+      <g transform="rotate(-8 60 60)">
+        <path d="M24 40 h72 v12 a8 8 0 0 0 0 16 v12 h-72 v-12 a8 8 0 0 0 0 -16 Z" fill={OCHRE} stroke={INK} strokeWidth="3" strokeLinejoin="round" />
+        <path d="M74 42 v36" stroke={INK} strokeWidth="2" strokeDasharray="3 4" />
+        <path d="M34 54 h30 M34 64 h22" stroke={INK} strokeWidth="4" strokeLinecap="round" />
+      </g>
+      <path d="M86 26 l3 6 l6 3 l-6 3 l-3 6 l-3 -6 l-6 -3 l6 -3 Z" fill={EARTH} />
     </Svg>
   );
 }
