@@ -1,30 +1,60 @@
 "use client";
-// Conversational filing flow (ARCHITECTURE.md §2):
-// issue → (category) → follow-ups → location → photo → confirm → done
+// Thin voice client over the LangGraph agent (Firebase function `api` → POST /agent).
+// The agent decides what to ask next; this page speaks the reply and renders
+// the right input for `expect`: text · category · location · photo · yesno · done.
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import ChannelList from "@/components/ChannelList";
 import ConsentModal from "@/components/ConsentModal";
-import VoiceInput from "@/components/VoiceInput";
+import { CATEGORY_ART, CameraArt, CelebrateArt, MapPinArt, ThumbsArt } from "@/components/Illustrations";
 import type { LatLng } from "@/components/MapPicker";
-import { CATEGORY_EMOJI, CATEGORY_HI, hi, isNo, isSkip, isYes } from "@/lib/i18n/hi";
+import VoiceInput from "@/components/VoiceInput";
+import { CATEGORY_EMOJI, CATEGORY_HI, hi } from "@/lib/i18n/hi";
 import { speak, stopSpeaking, useSpeechRecognition } from "@/lib/speech";
-import { CATEGORIES, type Area, type Category, type Complaint, type Understanding } from "@/lib/types";
+import { CATEGORIES, type Area, type Category, type Complaint } from "@/lib/types";
 
 const MapPicker = dynamic(() => import("@/components/MapPicker"), {
   ssr: false,
   loading: () => <div className="h-72 animate-pulse rounded-2xl bg-[var(--surface-2)]" />,
 });
 
-type Step = "issue" | "category" | "followup" | "location" | "photo" | "confirm" | "submitting" | "done";
+type Expect = "text" | "category" | "location" | "photo" | "yesno" | "done";
+type AgentInput =
+  | { type: "start" }
+  | { type: "text"; text: string }
+  | { type: "category"; category: Category }
+  | { type: "location"; lat: number; lng: number }
+  | { type: "photo"; photo: string | null };
+
+interface AgentTurn {
+  threadId: string;
+  reply: string;
+  expect: Expect;
+  mode: "llm" | "basic";
+  trace: string[];
+  summary: {
+    category: Category | null;
+    department: string | null;
+    area: Area | null;
+    duplicate: { id: string; reportCount: number; distance: number } | null;
+    landmark: string | null;
+    duration: string | null;
+  };
+  complaint: Complaint | null;
+  merged: boolean;
+}
+
 type Msg = { from: "bot" | "user"; text: string };
-type CreateResponse = { complaint: Complaint; merged: boolean; sentence: string };
 
 const RANCHI_CENTER: [number, number] = [23.3441, 85.3096];
-const CATEGORY_HINT: Record<Category, string> = { streetlight: "बत्ती", garbage: "कूड़ा", road_damage: "गड्ढा" };
+const CATEGORY_SENTENCE: Record<Category, string> = {
+  streetlight: "स्ट्रीट लाइट खराब है",
+  garbage: "यहाँ कूड़ा पड़ा है",
+  road_damage: "सड़क पर गड्ढा है",
+};
 
-async function resizePhoto(file: File, max = 900): Promise<string> {
+async function resizePhoto(file: File, max = 640): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((res, rej) => {
@@ -38,7 +68,7 @@ async function resizePhoto(file: File, max = 900): Promise<string> {
     canvas.width = Math.round(img.width * scale);
     canvas.height = Math.round(img.height * scale);
     canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.7);
+    return canvas.toDataURL("image/jpeg", 0.6);
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -46,54 +76,69 @@ async function resizePhoto(file: File, max = 900): Promise<string> {
 
 export default function ComplaintPage() {
   const [consent, setConsent] = useState<boolean | null>(null);
-  const [step, setStepState] = useState<Step>("issue");
-  const stepRef = useRef<Step>("issue");
+  const [turn, setTurn] = useState<AgentTurn | null>(null);
   const [log, setLog] = useState<Msg[]>([]);
+  const [steps, setSteps] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-
-  const [issue, setIssue] = useState("");
-  const [u, setU] = useState<Understanding | null>(null);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [qIndex, setQIndex] = useState(0);
+  const [offline, setOffline] = useState(false);
   const [loc, setLoc] = useState<LatLng | null>(null);
-  const [area, setArea] = useState<Area | null>(null);
-  const [photo, setPhoto] = useState<string | null>(null);
-  const [result, setResult] = useState<CreateResponse | null>(null);
+  const [areaPreview, setAreaPreview] = useState<Area | null>(null);
   const [existing, setExisting] = useState<{ lat: number; lng: number; label: string }[]>([]);
   const [geoMsg, setGeoMsg] = useState<string | null>(null);
 
-  const voiceOn = useRef(false); // auto-listen only after the citizen has used the mic once
+  const threadId = useRef<string | undefined>(undefined);
+  const voiceOn = useRef(false);
   const logEnd = useRef<HTMLDivElement>(null);
 
-  const speech = useSpeechRecognition((text) => handleText(text));
-
-  function setStep(s: Step) {
-    stepRef.current = s;
-    setStepState(s);
-  }
-
-  /** Bot says something (screen + voice), then optionally listens for the answer. */
-  async function say(text: string, listen = false) {
-    setLog((l) => [...l, { from: "bot", text }]);
-    await speak(text);
-    if (listen && voiceOn.current && speech.supported) speech.start();
-  }
-
-  function userSaid(text: string) {
-    setLog((l) => [...l, { from: "user", text }]);
-  }
+  const speech = useSpeechRecognition((text) => sendText(text));
+  const expect: Expect = turn?.expect ?? "text";
 
   useEffect(() => {
     logEnd.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [log]);
-
+  }, [log, busy]);
   useEffect(() => () => stopSpeaking(), []);
 
-  function agree() {
+  async function send(input: AgentInput, userText?: string) {
+    if (userText) setLog((l) => [...l, { from: "user", text: userText }]);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/agent", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ threadId: threadId.current, input }),
+      });
+      if (res.status === 503) {
+        setOffline(true);
+        return;
+      }
+      if (!res.ok) throw new Error(String(res.status));
+      const t = (await res.json()) as AgentTurn;
+      setOffline(false);
+      threadId.current = t.threadId;
+      setTurn(t);
+      setSteps((s) => [...s, ...t.trace]);
+      setLog((l) => [...l, { from: "bot", text: t.reply }]);
+      if (t.expect === "location") prepareMap();
+      await speak(t.reply);
+      if (voiceOn.current && speech.supported && (t.expect === "text" || t.expect === "yesno")) speech.start();
+    } catch {
+      setLog((l) => [...l, { from: "bot", text: "माफ़ कीजिए, कुछ गड़बड़ हुई। कृपया दोबारा कोशिश कीजिए।" }]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function sendText(text: string) {
+    void send({ type: "text", text }, text);
+  }
+
+  async function agree() {
     setConsent(true);
-    const auto = new URLSearchParams(window.location.search).get("auto") === "1";
-    voiceOn.current = auto && speech.supported;
-    void say(hi.greet, true);
+    const params = new URLSearchParams(window.location.search);
+    voiceOn.current = params.get("auto") === "1" && speech.supported;
+    const preset = params.get("category") as Category | null;
+    await send({ type: "start" });
+    if (preset && CATEGORIES.includes(preset)) sendText(CATEGORY_SENTENCE[preset]);
   }
 
   function onMic() {
@@ -102,91 +147,8 @@ export default function ComplaintPage() {
     speech.start();
   }
 
-  async function classify(text: string): Promise<Understanding | null> {
-    setBusy(true);
-    try {
-      const res = await fetch("/api/classify", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text }),
-      });
-      return res.ok ? ((await res.json()) as Understanding) : null;
-    } catch {
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function handleText(text: string) {
-    switch (stepRef.current) {
-      case "issue": return void onIssue(text);
-      case "category": return void onCategoryText(text);
-      case "followup": return onFollowUp(text);
-      case "photo": userSaid(text); return isSkip(text) ? toConfirm() : void say(hi.askPhoto);
-      case "confirm": return onConfirm(text);
-      default: return;
-    }
-  }
-
-  async function onIssue(text: string) {
-    userSaid(text);
-    setIssue(text);
-    const res = await classify(text);
-    if (!res?.category) {
-      setStep("category");
-      return say(hi.askCategory, true);
-    }
-    afterCategory(res);
-  }
-
-  async function onCategoryText(text: string) {
-    userSaid(text);
-    const res = await classify(`${issue} ${text}`);
-    if (!res?.category) return say(hi.askCategory, true);
-    afterCategory(res);
-  }
-
-  async function pickCategory(c: Category) {
-    userSaid(`${CATEGORY_EMOJI[c]} ${CATEGORY_HI[c]}`);
-    const res = await classify(`${issue} ${CATEGORY_HINT[c]}`);
-    afterCategory(res?.category ? res : { category: c, confidence: 1, department: null, followUps: [], mode: "basic" });
-  }
-
-  function afterCategory(res: Understanding) {
-    setU(res);
-    const intro = hi.understood(CATEGORY_HI[res.category!]);
-    const prefill: Record<string, string> = {};
-    if (res.duration) prefill.duration = res.duration;
-    if (res.landmark) prefill.landmark = res.landmark;
-    setAnswers(prefill);
-    if (res.followUps.length) {
-      setQIndex(0);
-      setStep("followup");
-      void say(`${intro} ${res.followUps[0].question}`, true);
-    } else {
-      toLocation(intro);
-    }
-  }
-
-  function onFollowUp(text: string) {
-    if (!u) return;
-    userSaid(text);
-    const q = u.followUps[qIndex];
-    setAnswers((a) => ({ ...a, [q.key]: text }));
-    const next = qIndex + 1;
-    if (next < u.followUps.length) {
-      setQIndex(next);
-      void say(u.followUps[next].question, true);
-    } else {
-      toLocation("धन्यवाद।");
-    }
-  }
-
-  function toLocation(prefix: string) {
-    setStep("location");
+  function prepareMap() {
     setLoc((l) => l ?? { lat: RANCHI_CENTER[0], lng: RANCHI_CENTER[1] });
-    void say(`${prefix} ${hi.askLocation}`);
     fetch("/api/complaints")
       .then((r) => r.json())
       .then((d: { complaints: Complaint[] }) =>
@@ -200,14 +162,14 @@ export default function ComplaintPage() {
   }
 
   useEffect(() => {
-    if (!loc) return;
+    if (!loc || expect !== "location") return;
     const ctrl = new AbortController();
     fetch(`/api/area?lat=${loc.lat}&lng=${loc.lng}`, { signal: ctrl.signal })
       .then((r) => r.json())
-      .then((a: Area) => setArea(a))
+      .then((a: Area) => setAreaPreview(a))
       .catch(() => {});
     return () => ctrl.abort();
-  }, [loc]);
+  }, [loc, expect]);
 
   function locateMe() {
     if (!("geolocation" in navigator)) return setGeoMsg("इस डिवाइस पर लोकेशन उपलब्ध नहीं है — नक्शे पर टैप करें।");
@@ -222,83 +184,22 @@ export default function ComplaintPage() {
     );
   }
 
-  function confirmLocation() {
-    if (!loc) return;
-    userSaid(`📍 ${area?.wardName ?? "चुनी गई जगह"}`);
-    setStep("photo");
-    void say(hi.askPhoto, true);
-  }
-
   async function onPhoto(file: File | undefined) {
     if (!file) return;
     try {
-      setPhoto(await resizePhoto(file));
-      userSaid("📷 फ़ोटो जोड़ी गई");
-      toConfirm();
+      void send({ type: "photo", photo: await resizePhoto(file) }, "📷 फ़ोटो जोड़ी गई");
     } catch {
-      void say("फ़ोटो नहीं खुल पाई। आप इसे छोड़ सकते हैं।");
+      void send({ type: "photo", photo: null }, "फ़ोटो नहीं खुली — छोड़ें");
     }
   }
 
-  function toConfirm() {
-    setStep("confirm");
-    void say(hi.confirm(CATEGORY_HI[u!.category!], area?.wardName ?? "चुनी गई जगह"), true);
-  }
-
-  function onConfirm(text: string) {
-    userSaid(text);
-    if (isYes(text)) return void submit();
-    if (isNo(text)) return restart();
-    void say(hi.didNotCatch, true);
-  }
-
-  function restart() {
-    setIssue("");
-    setU(null);
-    setAnswers({});
-    setPhoto(null);
-    setResult(null);
-    setStep("issue");
-    void say(hi.restart, true);
-  }
-
-  function description(): string {
-    const parts = [issue];
-    if (answers.duration) parts.push(`अवधि: ${answers.duration}`);
-    if (answers.detail) parts.push(`विवरण: ${answers.detail}`);
-    return parts.join("। ");
-  }
-
-  async function submit() {
-    if (!u?.category || !loc) return;
-    setStep("submitting");
-    setBusy(true);
-    try {
-      const res = await fetch("/api/complaints", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          category: u.category,
-          transcript: [issue, ...Object.values(answers)].join(" | "),
-          description: description(),
-          landmark: answers.landmark,
-          lat: loc.lat,
-          lng: loc.lng,
-          photo,
-          consent: true,
-        }),
-      });
-      if (!res.ok) throw new Error(String(res.status));
-      const data = (await res.json()) as CreateResponse;
-      setResult(data);
-      setStep("done");
-      void say(data.merged ? hi.merged(data.complaint.id, data.complaint.reportCount) : hi.filed(data.complaint.id));
-    } catch {
-      setStep("confirm");
-      void say("माफ़ कीजिए, शिकायत दर्ज नहीं हो पाई। कृपया दोबारा हाँ बोलिए।", true);
-    } finally {
-      setBusy(false);
-    }
+  function newComplaint() {
+    threadId.current = undefined;
+    setLog([]);
+    setSteps([]);
+    setTurn(null);
+    setLoc(null);
+    void send({ type: "start" });
   }
 
   if (consent === false) {
@@ -310,13 +211,34 @@ export default function ComplaintPage() {
     );
   }
 
-  const voiceStep = step === "issue" || step === "category" || step === "followup" || step === "photo" || step === "confirm";
+  const s = turn?.summary;
+  const done = expect === "done" && turn?.complaint;
+  const CategoryArt = s?.category ? CATEGORY_ART[s.category] : null;
 
   return (
     <div className="space-y-5">
       {consent === null && <ConsentModal onAgree={agree} onDecline={() => setConsent(false)} />}
 
-      <h1 className="text-2xl font-bold">🎙️ शिकायत दर्ज करें</h1>
+      <div className="flex items-center gap-3">
+        {CategoryArt ? <CategoryArt className="h-14 w-14 shrink-0" /> : <span className="text-4xl" aria-hidden>🎙️</span>}
+        <div>
+          <h1 className="text-2xl font-bold">शिकायत दर्ज करें</h1>
+          {s?.category && (
+            <p className="text-sm text-[var(--muted)]">
+              {CATEGORY_HI[s.category]}
+              {s.department ? ` · ${s.department}` : ""}
+              {s.area ? ` · 📍 ${s.area.wardName}` : ""}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {offline && (
+        <p className="rounded-xl bg-amber-100 p-3 text-amber-900">
+          ⏳ Firebase बैकएंड शुरू हो रहा है… कुछ सेकंड में दोबारा कोशिश कीजिए।
+          <button className="ml-2 underline" onClick={() => void send({ type: "start" })}>फिर से</button>
+        </p>
+      )}
 
       <section className="card min-h-40 space-y-3" aria-live="polite">
         {log.length === 0 && <p className="text-[var(--muted)]">{hi.greet}</p>}
@@ -327,95 +249,117 @@ export default function ComplaintPage() {
         <div ref={logEnd} />
       </section>
 
-      {u?.category && step !== "done" && (
-        <div className="flex flex-wrap gap-2 text-sm">
-          <span className="badge bg-[var(--brand-soft)] text-[var(--brand-strong)]">{CATEGORY_EMOJI[u.category]} {CATEGORY_HI[u.category]}</span>
-          {u.department && <span className="badge bg-[var(--surface-2)]">🏛️ {u.department}</span>}
-          {area && <span className="badge bg-[var(--surface-2)]">📍 {area.wardName} · {area.zoneName}</span>}
-          <span className="badge bg-[var(--surface-2)]">{u.mode === "llm" ? "✨ AI" : "⚙️ बेसिक"}</span>
+      {expect === "category" && (
+        <div className="grid grid-cols-3 gap-3">
+          {CATEGORIES.map((c) => {
+            const Art = CATEGORY_ART[c];
+            return (
+              <button key={c} className="pic-btn" disabled={busy} onClick={() => void send({ type: "category", category: c }, `${CATEGORY_EMOJI[c]} ${CATEGORY_HI[c]}`)}>
+                <Art className="h-auto w-full" />
+                <span className="text-sm">{CATEGORY_HI[c]}</span>
+              </button>
+            );
+          })}
         </div>
       )}
 
-      {step === "category" && (
-        <div className="grid grid-cols-3 gap-2">
-          {CATEGORIES.map((c) => (
-            <button key={c} className="btn-secondary h-20 flex-col text-base" onClick={() => pickCategory(c)} disabled={busy}>
-              <span className="text-2xl" aria-hidden>{CATEGORY_EMOJI[c]}</span>{CATEGORY_HI[c]}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {step === "location" && (
+      {expect === "location" && (
         <section className="card space-y-3">
+          <div className="flex items-center gap-3">
+            <MapPinArt className="h-12 w-12 shrink-0" />
+            <p className="font-semibold">नक्शे पर समस्या की जगह टैप कीजिए</p>
+          </div>
           <MapPicker center={RANCHI_CENTER} value={loc} onChange={setLoc} existing={existing} />
-          <p className="text-sm text-[var(--muted)]">
-            🟠 आपकी जगह · 🔵 पहले से दर्ज खुली शिकायतें (100 मीटर के अंदर एक जैसी शिकायत मर्ज हो जाएगी)
-          </p>
+          <p className="text-sm text-[var(--muted)]">🟠 आपकी जगह · 🔵 पहले से दर्ज शिकायतें (100 मीटर के अंदर एक जैसी शिकायत जुड़ जाएगी)</p>
           {geoMsg && <p className="text-sm">{geoMsg}</p>}
           <div className="flex flex-wrap gap-3">
             <button className="btn-secondary" onClick={locateMe}>📍 मेरी जगह</button>
-            <button className="btn-primary flex-1" onClick={confirmLocation} disabled={!loc}>
-              आगे बढ़ें {area ? `— ${area.wardName}` : ""}
+            <button
+              className="btn-primary flex-1"
+              disabled={!loc || busy}
+              onClick={() => loc && void send({ type: "location", lat: loc.lat, lng: loc.lng }, `📍 ${areaPreview?.wardName ?? "चुनी गई जगह"}`)}
+            >
+              आगे बढ़ें {areaPreview ? `— ${areaPreview.wardName}` : ""}
             </button>
           </div>
         </section>
       )}
 
-      {step === "photo" && (
-        <div className="flex flex-wrap gap-3">
-          <label className="btn-primary flex-1 cursor-pointer">
-            📷 फ़ोटो जोड़ें
-            <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => onPhoto(e.target.files?.[0])} />
+      {expect === "photo" && (
+        <div className="grid grid-cols-2 gap-3">
+          <label className="pic-btn cursor-pointer">
+            <CameraArt className="h-24 w-24" />
+            फ़ोटो जोड़ें
+            <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => onPhoto(e.target.files?.[0])} disabled={busy} />
           </label>
-          <button className="btn-secondary" onClick={() => { userSaid("छोड़ें"); toConfirm(); }}>छोड़ें</button>
+          <button className="pic-btn" disabled={busy} onClick={() => void send({ type: "photo", photo: null }, "छोड़ें")}>
+            <span className="grid h-24 w-24 place-items-center text-5xl" aria-hidden>⏭️</span>
+            छोड़ें
+          </button>
         </div>
       )}
 
-      {step === "confirm" && u?.category && (
-        <section className="card space-y-2">
-          <h2 className="font-semibold">पुष्टि करें</h2>
-          <p>{CATEGORY_EMOJI[u.category]} <b>{CATEGORY_HI[u.category]}</b> · {u.department}</p>
-          <p>📍 {area?.wardName} ({area?.ward}) · {area?.zoneName}</p>
-          {answers.landmark && <p>🏷️ {answers.landmark}</p>}
-          <p className="text-[var(--muted)]">“{description()}”</p>
-          {photo && <img src={photo} alt="शिकायत की फ़ोटो" className="h-32 rounded-xl object-cover" />}
-          <div className="flex gap-3 pt-2">
-            <button className="btn-primary flex-1" onClick={() => { userSaid("हाँ"); void submit(); }} disabled={busy}>✅ हाँ, दर्ज करें</button>
-            <button className="btn-secondary" onClick={() => { userSaid("बदलें"); restart(); }}>बदलें</button>
+      {expect === "yesno" && s?.category && (
+        <section className="card space-y-3">
+          <h2 className="font-bold">पुष्टि करें</h2>
+          <p>{CATEGORY_EMOJI[s.category]} <b>{CATEGORY_HI[s.category]}</b> · {s.department}</p>
+          {s.area && <p>📍 {s.area.wardName} ({s.area.ward}) · {s.area.zoneName}</p>}
+          {s.landmark && <p>🏷️ {s.landmark}</p>}
+          {s.duration && <p>⏱️ {s.duration}</p>}
+          {s.duplicate && <p className="rounded-xl bg-[var(--brand-soft)] p-2">👥 यहाँ पहले से दर्ज: {s.duplicate.id} ({s.duplicate.distance} मी. दूर)</p>}
+          <div className="grid grid-cols-2 gap-3 pt-1">
+            <button className="pic-btn" disabled={busy} onClick={() => sendText("हाँ")}>
+              <ThumbsArt yes className="h-16 w-16" />हाँ, दर्ज करें
+            </button>
+            <button className="pic-btn" disabled={busy} onClick={() => sendText("नहीं")}>
+              <ThumbsArt yes={false} className="h-16 w-16" />नहीं, बदलें
+            </button>
           </div>
         </section>
       )}
 
-      {voiceStep && (
+      {(expect === "text" || expect === "yesno") && (
         <VoiceInput
           supported={speech.supported}
           listening={speech.listening}
           interim={speech.interim}
           error={speech.error}
           onMic={onMic}
-          onText={handleText}
-          disabled={busy}
-          placeholder={step === "issue" ? "जैसे: मेरे घर के बाहर की लाइट 3 दिन से खराब है" : undefined}
+          onText={sendText}
+          disabled={busy || consent !== true}
+          placeholder={log.length <= 1 ? "जैसे: मेरे घर के बाहर की लाइट 3 दिन से खराब है" : undefined}
         />
       )}
 
-      {step === "done" && result && (
+      {done && turn?.complaint && (
         <div className="space-y-4">
-          <section className="card space-y-2 text-center">
-            <p className="text-sm text-[var(--muted)]">{result.merged ? "पहले से दर्ज समस्या में जोड़ा गया" : "शिकायत दर्ज हो गई"}</p>
-            <p className="text-4xl font-bold tracking-wider text-[var(--brand)]">{result.complaint.id}</p>
-            {result.merged && (
-              <p className="font-semibold">👥 {result.complaint.reportCount} नागरिकों ने यह समस्या बताई · प्राथमिकता {result.complaint.priority}/5</p>
-            )}
-            <p>{result.sentence}</p>
-            <div className="flex flex-wrap justify-center gap-3 pt-2">
-              <Link href={`/status?id=${result.complaint.id}`} className="btn-primary">📋 स्थिति देखें</Link>
-              <button className="btn-secondary" onClick={restart}>➕ नई शिकायत</button>
+          <section className="card space-y-2 overflow-hidden p-0 text-center">
+            <CelebrateArt className="block h-auto w-full" />
+            <div className="space-y-2 p-5">
+              <p className="text-sm text-[var(--muted)]">{turn.merged ? "पहले से दर्ज समस्या में जोड़ा गया" : "शिकायत दर्ज हो गई"}</p>
+              <p className="text-4xl font-bold tracking-wider text-[var(--brand)]">{turn.complaint.id}</p>
+              {turn.merged && (
+                <p className="font-semibold">👥 {turn.complaint.reportCount} नागरिकों ने यह समस्या बताई · प्राथमिकता {turn.complaint.priority}/5</p>
+              )}
+              <div className="flex flex-wrap justify-center gap-3 pt-2">
+                <Link href={`/status?id=${turn.complaint.id}`} className="btn-primary">📋 स्थिति देखें</Link>
+                <button className="btn-secondary" onClick={newComplaint}>➕ नई शिकायत</button>
+              </div>
             </div>
           </section>
-          <ChannelList channels={result.complaint.channels} title="RMC तक भेजें (हैंड-ऑफ़)" />
+          <ChannelList channels={turn.complaint.channels} title="RMC तक भेजें (हैंड-ऑफ़)" />
         </div>
+      )}
+
+      {steps.length > 0 && (
+        <details className="card text-sm">
+          <summary className="cursor-pointer font-semibold">
+            🧠 एजेंट के कदम (LangGraph) · {turn?.mode === "llm" ? "✨ AI" : "⚙️ बेसिक"} · 🔥 Firebase
+          </summary>
+          <ol className="mt-2 list-decimal space-y-0.5 pl-5 font-mono text-xs text-[var(--muted)]">
+            {steps.map((st, i) => <li key={i}>{st}</li>)}
+          </ol>
+        </details>
       )}
     </div>
   );
